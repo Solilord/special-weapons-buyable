@@ -6,6 +6,8 @@
 
 These weapons are already in the game, but the shops do not offer them. This mod adds them to the original shop menu in offline story mode. The game itself handles the purchase, the money and the inventory.
 
+<p align="center"><img src="docs/images/thumbnail.jpg" alt="Coil Shocker for $450 and Flare Gun for $375, buyable in the gun shop" width="440"></p>
+
 > **⚠️ Requires [VISE](https://github.com/letilav0/VISE) (VI Script Extender).** Install VISE first. Without it this mod does nothing.
 
 > **Successor of [Coil Shocker Shop](https://github.com/Solilord/coil-shocker-shop).** If you use it, remove it first, see [Why a new name?](#why-a-new-name)
