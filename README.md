@@ -1,0 +1,136 @@
+<img src="docs/icons/logo.svg" alt="" width="80">
+
+# Special Weapons Buyable
+
+**Buy GTA VI's special weapons natively in the game's own gun shop menu, like any other weapon.** No trainer and no extra mod menu.
+
+These weapons are already in the game, but the shops do not offer them. This mod adds them to the original shop menu in offline story mode. The game itself handles the purchase, the money and the inventory.
+
+> **⚠️ Requires [VISE](https://github.com/letilav0/VISE) (VI Script Extender).** Install VISE first. Without it this mod does nothing.
+
+> **Successor of [Coil Shocker Shop](https://github.com/Solilord/coil-shocker-shop).** If you use it, remove it first, see [Why a new name?](#why-a-new-name)
+
+> Unofficial fan project, not affiliated with or endorsed by Rockstar Games or Take-Two. Contains no original game files. Back up your saves first.
+
+## Weapons
+
+| | Coil Shocker (stun gun) | Flare Gun (Arras) |
+|---|---|---|
+| Price | $450 | $375 |
+| Ammo in the shop | 4 rounds for $20 | 1 flare for $50 |
+| Carry limit, magazine included | 36 (the game allows only 12) | 18 (the game allows only 6) |
+| Magazine | 12 | 1 |
+
+All prices, pack sizes and carry limits can be changed, see [Settings](#-settings). More weapons are planned, one at a time, each only after a test in the game.
+
+## <img src="docs/icons/features.svg" alt="" width="22"> Features
+
+- **Native purchase:** uses the game's own shop menu, with weapon picture, stats and price
+- Both weapons in the pistol section of the gun shop, with a check mark once you own them
+- Ammo for both in the shop's ammo section. A new weapon comes with some ammo
+- Higher carry limits that survive a full restart of the game
+- Both weapons in the weapon locker. The game lists the Coil Shocker there itself, the mod adds the Flare Gun
+- Each weapon can be switched off on its own
+- One plugin file, one settings file
+
+## Why a new name?
+
+This mod started as **Coil Shocker Shop** and sold exactly one weapon. Then the Flare Gun joined, and more weapons are planned, so the old name no longer fits.
+
+- **One mod instead of one per weapon.** All weapons need the same places in the game, and VISE allows only one mod at each of them. A single plugin avoids that conflict.
+- **New repository, new file names.** The plugin and its settings are now called `special-weapons-buyable`, and the settings have one section per weapon. A fresh repository keeps that apart from the old mod.
+- **The old mod is replaced.** New versions appear only here.
+
+### Switching from Coil Shocker Shop
+
+1. Close the game.
+2. Delete `coil-shocker.asi` and `coil-shocker.ini` from the `plugins` folder.
+3. Install this mod as described [below](#-install).
+4. If you changed the old settings, enter them again under `[coil_shocker]`. The old file is not read.
+
+If the old plugin is still in the folder, this mod switches itself off and says so in `vise.log`.
+
+## <img src="docs/icons/screenshots.svg" alt="" width="22"> Screenshots
+
+| Flare Gun in the gun shop | Flare Gun stats |
+|---|---|
+| ![Flare Gun in the gun shop for $375](docs/images/flare-gun-shop.png) | ![Damage, accuracy, handling and range of the Flare Gun](docs/images/flare-gun-stats.png) |
+
+| Flare Gun ammo, 18 of 18 owned | Coil Shocker in the weapon wheel, 12 + 24 rounds |
+|---|---|
+| ![Flare Gun ammo in the shop for $50](docs/images/flare-gun-ammo.png) | ![Coil Shocker in the weapon wheel with 12 rounds loaded and 24 in reserve](docs/images/coil-shocker-wheel.webp) |
+
+| Coil Shocker in the gun shop | Coil Shocker stats |
+|---|---|
+| ![Coil Shocker in the gun shop for $450](docs/images/coil-shocker-shop.png) | ![Damage, accuracy, handling and range of the Coil Shocker](docs/images/coil-shocker-stats.png) |
+
+The screenshots show the German version of the game. Those of the Coil Shocker were taken with the predecessor.
+
+## <img src="docs/icons/requirements.svg" alt="" width="22"> Requirements
+
+- GTA VI **1.0.2.1** on PC, offline. On any other game build the plugin switches itself off.
+- **[VISE](https://github.com/letilav0/VISE) on Windows, required.** It loads the mod and has to work before you install it. Some runners already include it. Tested with VISE **0.9.10** on Anachronic 1.0.3. Newer VISE versions and other runners are untested.
+
+## <img src="docs/icons/install.svg" alt="" width="22"> Install
+
+1. Install [VISE](https://github.com/letilav0/VISE) if your runner does not include it. Start the game once: a `vise.log` next to your runner's `.exe` shows that it works.
+2. Close the game. Remove Coil Shocker Shop if you have it.
+3. Download the ZIP from [Releases](https://github.com/Solilord/special-weapons-buyable/releases) and copy `special-weapons-buyable.asi` and `special-weapons-buyable.ini` into VISE's **`plugins`** folder.
+4. Start the game and visit a gun shop.
+
+**`plugins`, not `mods`.** The right folder sits next to your runner's `.exe` and already contains files such as `vise-menu.asi`. With Larp More Better and Anachronic it is `bin\plugins`:
+
+```
+bin\
+  larp.exe
+  vise.ini
+  plugins\
+    vise-menu.asi
+    special-weapons-buyable.asi   <- here
+    special-weapons-buyable.ini   <- here
+```
+
+To check it, open `vise.log` next to the `.exe` after the game has started. It should say `loaded plugin 'special-weapons-buyable.asi'`.
+
+## <img src="docs/icons/settings.svg" alt="" width="22"> Settings
+
+Open `special-weapons-buyable.ini` with a text editor and restart the game after a change. Each weapon has its own section.
+
+| Setting | `[coil_shocker]` | `[flare_gun]` | Meaning |
+|---|---|---|---|
+| `enabled` | 1 | 1 | 1 = sold in the gun shop, 0 = off |
+| `price` | 450 | 375 | price of the weapon |
+| `ammo_pack` | 4 | 1 | rounds per pack, 1-12 for the Coil Shocker, 1-6 for the Flare Gun |
+| `ammo_price` | 20 | 50 | price per pack |
+| `ammo_max` | 36 | 18 | most rounds you can carry, magazine included, from the game's own limit (12 or 6) up to 999 |
+| `ammo_name` | Coil Shocker Cartridges | Flares | name of the ammo in the shop, used only if the game has none |
+
+## <img src="docs/icons/limits.svg" alt="" width="22"> Known limits
+
+- Neither weapon can be customized in the shop.
+- Not every gun shop has been tested.
+- A short stutter can occur while the game loads.
+- If you put a weapon away, the shop may offer it again. Do not pay twice.
+- Without the mod, the game's own carry limits apply again. Ammo above them is then lost when a save is loaded.
+
+## <img src="docs/icons/uninstall.svg" alt="" width="22"> Uninstall
+
+Close the game and delete `special-weapons-buyable.asi` and `special-weapons-buyable.ini` from the `plugins` folder. The mod does not edit save files itself. The game does save the weapons and ammo you bought; how a save with them behaves without the mod is otherwise untested.
+
+## <img src="docs/icons/problems.svg" alt="" width="22"> Problems
+
+Look for lines with `[SpecialWeapons]` in `vise.log` and include them in your report, along with your VISE version and runner. Check the log for personal paths before you post it.
+
+## <img src="docs/icons/build.svg" alt="" width="22"> Build
+
+Run `build.cmd` with Visual Studio 2022 (C++ x64 tools). The result is in `build\`. `build.cmd test` also builds and runs the offline tests against a simulated game memory; they do not need the game.
+
+## <img src="docs/icons/support.svg" alt="" width="22"> Support
+
+The mod is free. If you like it, you can buy me a coffee:
+
+[![Support me on Ko-fi](docs/icons/ko-fi.svg)](https://ko-fi.com/solilord)
+
+## License
+
+[MIT](LICENSE). `sdk/vise.h` comes from [VISE](https://github.com/letilav0/VISE) by letilav0, also [MIT](sdk/LICENSE-VISE.txt).

@@ -1,0 +1,16 @@
+# Changelog
+
+## 1.0.1
+
+- The Flare Gun now also appears in the weapon locker
+- Fixed: after a full restart of the game, ammo was cut down to the game's own limits (12 and 6 rounds). The higher carry limits are now in place before the save is loaded
+
+Ammo that was already cut down and saved does not come back. Load an older save or buy it again.
+
+## 1.0.0
+
+Never released publicly. Successor of [Coil Shocker Shop](https://github.com/Solilord/coil-shocker-shop) 0.9.0.
+
+- Coil Shocker and Flare Gun in one plugin, with ammo for both
+- Each weapon has its own section in the settings and can be switched off
+- New file names: `special-weapons-buyable.asi` and `special-weapons-buyable.ini`

@@ -1,0 +1,831 @@
+// Special Weapons Buyable - sells special weapons in GTA VI's own gun shop (1.0.2.1).
+//
+// Successor of the Coil Shocker Shop; one plugin, one set of hooks, one table of weapons (see `weapons`).
+// These weapons exist in the game, but the shops do not offer them. For each one:
+//
+// - root:   the shop asks for a new weapon's root component and checks that. These weapons have none (0),
+//           which reads as "sold out". While one is not owned the answer is the weapon's own hash.
+// - owned:  the shop finds an owned weapon by its root component inside it. For an owned one of ours that
+//           search gets an entry, so the check mark shows. Nothing is written to the inventory.
+// - weapon: unlock flags, price, source list and pistol page.
+// - ammo:   prices like revolver ammo's (free cost for the gift with a new weapon, shop cost for refills),
+//           a higher carry limit, and a place on the ammo page. The limit is raised while the game puts its item
+//           database in place: a save loaded at game start is cut down to the limit, before any tick runs.
+// - locker: a line in the weapon locker's own menu, where the game lists the Coil Shocker but not the Flare Gun.
+// Only game memory is changed, never a save or a game file.
+//
+// The hooks sit on the inner functions behind four native handlers; only those handlers call them.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <initializer_list>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include "vise.h"
+
+namespace {
+constexpr uint32_t kPistol = 0xA0F6D6A7, kPistolRoot = 0xB4728725, kW10 = 0x241C85A2, kW10Root = 0xD01BFE8C;
+constexpr uint32_t kTemplate = 0x64356159 /* ammo_revolver */, kCostFree = 0x3B79583B, kCostShop = 0xC96FEC6B, kCash = 0x7C407083;
+constexpr uint32_t kGunSet = 0x15812A9B, kLockerSet = 0xE7D23526, kAmmoNode = 0x2F9051DA, kPistolNode = 0xF9E83DE3, kItemTag = 0xD3B360C4;
+constexpr uint32_t kAmmoSlot = 0xB0117842, kNoSlot = 0xA1212100;
+constexpr uint8_t kUnlockMask = 0x0E;
+constexpr uint64_t kEntryGuid[2] = {0x5350454357504E00ull, 0x4B434F484F4F5453ull};  // + weapon number
+
+constexpr uint64_t kImageSize = 184995840;
+constexpr uint32_t kImageStamp = 0x6AF783D4;
+constexpr uintptr_t kCostDb = 0x0ABB9AA8, kMenuDb = 0x0ABB8E50, kUnlockDb = 0x0A922F90, kItemDb = 0x0ABB75A0, kAlloc = 0x04D9C140;
+constexpr uint64_t kRootRva = 0x04AB3470, kCountRva = 0x03EA83F0, kEntryRva = 0x03EA8280,
+                   kInUseRva = 0x03EA7A50, kGetRva = 0x03EA7E90, kMountRva = 0x058A5DF0;
+constexpr uintptr_t kItemLoader = 0x0ABB6950;  // its database pointer, at +0xC50, is kItemDb
+
+constexpr uint64_t N_ROOT = 0x2E5B68EBD9A750A6ull, N_VALID = 0x77CCC02E92A2AE4Eull, N_AMMO_OF = 0x70CEED7D1368EFE5ull,
+    N_INFO = 0x4023EC4D016F5443ull, N_COSTS = 0x6D2FBEBBFE02252Cull, N_VISIBLE = 0x8A50F6947A775EB4ull,
+    N_UNLOCKED = 0x49FBF18A3B499F38ull, N_FORSALE = 0xF79734D90E203BC7ull, N_LISTED = 0xD790C2F4B1F419C5ull,
+    N_LABEL = 0x8BA6C1B45C849525ull, N_TEXT_SET = 0x5649534554585354ull, N_PED = 0x6471F11FF69D8A77ull,
+    N_HAS = 0x770BD74372134FD0ull, N_AMMO = 0xAA86B93EC62DDFCEull, N_SLOT_MAX = 0x1D895AB517F1AF41ull,
+    N_CLIP = 0x15769D055C723003ull, N_COST_SET = 0x5649534549435354ull /* VISE */;
+
+struct Header { uintptr_t ptr; uint16_t count, cap; uint32_t rest; };
+struct Cost { uint32_t key, pad; uint64_t a, b; Header variants; };
+struct Variant { uint32_t id, pack, kind, pad; Header currencies, unlocks; };
+struct Currency { uint32_t id, amount; };
+struct SourceRow { uint32_t key, node; };
+struct MenuRow { uint32_t key, tag, flags, presentation, other, group; };
+struct SlotLimit { int64_t max; uint32_t slot, pad; };
+struct UnlockRow { uint32_t key, pad; uintptr_t value; };
+struct UnlockTable { uint32_t slots, count; uintptr_t rows; };
+struct ItemData { uint64_t guid[2]; uint32_t item; uint8_t parent[16]; uint32_t slot, equipped, pad; uint64_t f30; uint32_t quantity, f3C; };
+static_assert(sizeof(Header) == 16 && sizeof(Cost) == 0x28 && sizeof(Variant) == 0x30 && sizeof(MenuRow) == 24 && sizeof(SlotLimit) == 16);
+static_assert(sizeof(ItemData) == 64 && offsetof(ItemData, item) == 0x10 && offsetof(ItemData, slot) == 0x24 && offsetof(ItemData, quantity) == 0x38);
+
+// One line per weapon. stock* is what the game itself has; anything else there switches that weapon off.
+// A stock price of 0 means the game has no price record and one is made.
+struct Weapon {
+    const char *name, *section;
+    uint32_t key, ammo, stockPrice, stockAmmoPrice, stockMax;
+    uint32_t price, pack, ammoPrice, maxAmmo;  // defaults, the .ini overrides them
+    char label[64];                            // ammo name, used only when the game has none
+    bool on = true, limitOff = false, textDone = false, ammoOk = false;
+    uintptr_t weaponCostDb = 0, ammoCostDb = 0, limitDb = 0;
+    int owned = -1, lastAmmo = -1;
+    std::atomic<bool> sell{false};
+    // The raised limit: where it was put and what was there. Written before earlyDb when the game's loader did it.
+    uintptr_t limitField = 0;
+    Header limitOld{}, limitNew{};
+    std::atomic<uintptr_t> earlyDb{0};
+};
+Weapon weapons[] = {
+    // weaponspec_special_stungun_default, ammo_special_stun
+    {"Coil Shocker", "coil_shocker", 0xF591E1D5, 0x7EE6CAA1, 0, 0, 12, 450, 4, 20, 36, "Coil Shocker Cartridges"},
+    // weaponspec_special_flaregun_default, ammo_special_flare
+    {"Flare Gun", "flare_gun", 0xCECD88AB, 0x171F0CF9, 375, 50, 6, 375, 1, 50, 18, "Flares"},
+};
+constexpr uint32_t kWeapons = sizeof(weapons) / sizeof(weapons[0]);
+Weapon* find(uint32_t key) {
+    for (Weapon& w : weapons) if (w.key == key) return w.on ? &w : nullptr;
+    return nullptr;
+}
+
+const vise_host_api_v1* api = nullptr;
+vise_handle_t tickHandle{};
+uintptr_t base = 0;
+bool stopped = false, hooksReady = false, waitLogged = false, askedLogged = false, entryLogged = false;
+uintptr_t menuDone = 0, lockerDone = 0;
+double ownWait = 0, workWait = 0;
+uint64_t lastPed[2]{};
+
+bool rdraw(uintptr_t p, void* o, size_t n) {
+    SIZE_T g = 0;
+    return p >= 0x10000 && p < 0x7FFFFFFFFFFFull && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(p), o, n, &g) && g == n;
+}
+bool wrraw(uintptr_t p, const void* v, size_t n) {
+    SIZE_T g = 0;
+    return p >= 0x10000 && WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(p), v, n, &g) && g == n;
+}
+template <class T> bool rd(uintptr_t p, T& o) { return rdraw(p, &o, sizeof(T)); }
+template <class T> bool wr(uintptr_t p, const T& v) { return wrraw(p, &v, sizeof(T)); }
+
+vise_str_view_t sv(const char* s) { return {s, static_cast<uint32_t>(std::strlen(s))}; }
+template <class... A> void log(vise_log_level_t lv, const char* f, A... a) {
+    char m[300];
+    const int n = std::snprintf(m, sizeof(m), "[SpecialWeapons] ");
+    std::snprintf(m + n, sizeof(m) - static_cast<size_t>(n), f, a...);
+    api->log(api->ctx, lv, sv(m));
+}
+
+bool call(uint64_t h, const uint64_t* a, uint32_t n, uint64_t* r, uint32_t want) {
+    vise_native_ctx_v1 c{};
+    c.size = sizeof(c);
+    c.arg_count = n;
+    for (uint32_t i = 0; i < n; i++) c.args[i] = a[i];
+    if (api->invoke_native(api->ctx, h, &c) != VISE_OK || c.return_count < want) return false;
+    for (uint32_t i = 0; i < want; i++) r[i] = c.returns[i];
+    return true;
+}
+bool ask(uint64_t h, uint32_t key, uint64_t& r) {
+    const uint64_t a[2] = {key, 0};
+    return call(h, a, 2, &r, 1);
+}
+bool yes(uint64_t h, uint32_t key) {
+    uint64_t r = 0;
+    return ask(h, key, r) && (r & 0xff);
+}
+bool root(uint32_t weapon, uint32_t& out) {
+    const uint64_t a[1] = {weapon};
+    uint64_t r = 0;
+    if (!call(N_ROOT, a, 1, &r, 1)) return false;
+    out = static_cast<uint32_t>(r);
+    return true;
+}
+
+// ---- hooks -------------------------------------------------------------------------------------------
+using RootFn = uint32_t (*)(uint32_t);
+using CountFn = int32_t (*)(uint32_t, const uint64_t*, uint32_t);
+using EntryFn = bool (*)(uint32_t, const uint64_t*, uint32_t, uint32_t, void*);
+using InUseFn = bool (*)(uint32_t, const uint64_t*);
+using GetFn = bool (*)(uint32_t, const uint64_t*, void*);
+
+RootFn rootOriginal = nullptr;
+CountFn countOriginal = nullptr;
+EntryFn entryOriginal = nullptr;
+InUseFn inUseOriginal = nullptr;
+GetFn getItem = nullptr;
+std::atomic<bool> showOwned{false};
+std::atomic<uint32_t> asked{0}, entries{0};
+
+uint32_t rootDetour(uint32_t key) {
+    const uint32_t r = rootOriginal(key);
+    if (r) return r;
+    const Weapon* w = find(key);
+    if (!w || !w->sell.load(std::memory_order_relaxed)) return r;
+    asked.fetch_add(1, std::memory_order_relaxed);
+    return key;
+}
+// The weapon of ours behind an inventory entry, or nullptr.
+Weapon* ours(uint32_t inventory, const uint64_t* guid) {
+    if (!guid) return nullptr;
+    alignas(16) uint8_t out[128]{};
+    uint32_t item = 0;
+    if (!getItem(inventory, guid, out)) return nullptr;
+    std::memcpy(&item, out + offsetof(ItemData, item), sizeof(item));
+    return find(item);
+}
+bool inUseDetour(uint32_t inventory, const uint64_t* guid) {
+    if (guid && guid[1] == kEntryGuid[1] && guid[0] - kEntryGuid[0] < kWeapons) return true;
+    return inUseOriginal(inventory, guid);
+}
+int32_t countDetour(uint32_t inventory, const uint64_t* guid, uint32_t slot) {
+    const int32_t n = countOriginal(inventory, guid, slot);
+    if (n || slot != kNoSlot || !showOwned.load(std::memory_order_relaxed) || !ours(inventory, guid)) return n;
+    entries.fetch_add(1, std::memory_order_relaxed);
+    return 1;
+}
+bool entryDetour(uint32_t inventory, const uint64_t* guid, uint32_t slot, uint32_t index, void* out) {
+    if (entryOriginal(inventory, guid, slot, index, out)) return true;
+    if (slot != kNoSlot || index || !out || !showOwned.load(std::memory_order_relaxed)) return false;
+    const Weapon* w = ours(inventory, guid);
+    if (!w) return false;
+    ItemData d{};
+    d.guid[0] = kEntryGuid[0] + static_cast<uint64_t>(w - weapons);
+    d.guid[1] = kEntryGuid[1];
+    d.item = w->sell.load(std::memory_order_relaxed) ? w->key : 0;  // what the shop compares with: its own root answer
+    d.slot = kNoSlot;
+    d.quantity = 1;
+    std::memcpy(out, &d, sizeof(d));
+    return true;
+}
+
+void raiseEarly(uintptr_t db);
+using MountFn = bool (*)(void*, const uintptr_t*);
+MountFn mountOriginal = nullptr;
+// The game puts a loaded database in place, on its own thread. Before: nobody has read the new one yet.
+// After: in case the game swapped it for another copy on the way.
+bool mountDetour(void* loader, const uintptr_t* loaded) {
+    const bool items = reinterpret_cast<uintptr_t>(loader) == base + kItemLoader;
+    uintptr_t db = 0;
+    if (items && rd(reinterpret_cast<uintptr_t>(loaded), db) && db) raiseEarly(db);
+    const bool r = mountOriginal(loader, loaded);
+    if (items && rd(base + kItemDb, db) && db) raiseEarly(db);
+    return r;
+}
+
+struct Hook { uint64_t rva; const uint8_t* head; uint32_t len; void* detour; void** original; vise_handle_t handle; bool on; };
+constexpr uint8_t kRootHead[] = {0x48, 0x83, 0xEC, 0x28, 0xE8, 0x17, 0xE3, 0x5C, 0xFB, 0x48, 0x85, 0xC0, 0x74, 0x08, 0x8B, 0x40, 0x70};
+constexpr uint8_t kCountHead[] = {0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x38, 0x49, 0x89, 0xD6};
+constexpr uint8_t kEntryHead[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x38, 0x48, 0x89, 0xD6};
+constexpr uint8_t kInUseHead[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0x48, 0x89, 0xD7};
+constexpr uint8_t kGetHead[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x89, 0xD7};
+constexpr uint8_t kMountHead[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x02, 0x48, 0x85, 0xC0};
+#define HOOK(rva, head, detour, original) {rva, head, sizeof(head), reinterpret_cast<void*>(&detour), reinterpret_cast<void**>(&original), {}, false}
+Hook rootHook = HOOK(kRootRva, kRootHead, rootDetour, rootOriginal);
+Hook mountHook = HOOK(kMountRva, kMountHead, mountDetour, mountOriginal);
+// Count last: once it says 1, the entry and its "in use" answer must be there.
+Hook ownedHooks[] = {HOOK(kInUseRva, kInUseHead, inUseDetour, inUseOriginal), HOOK(kEntryRva, kEntryHead, entryDetour, entryOriginal),
+                     HOOK(kCountRva, kCountHead, countDetour, countOriginal)};
+
+void unhook(Hook& h) {
+    if (h.on && api->unregister_hook(api->ctx, h.handle) == VISE_OK) h.on = false;
+}
+void refuse(const char* why) {
+    for (Weapon& w : weapons) w.sell = false;
+    showOwned = false;
+    unhook(ownedHooks[2]);
+    unhook(ownedHooks[1]);
+    unhook(ownedHooks[0]);
+    unhook(rootHook);
+    unhook(mountHook);
+    log(VISE_LOG_WARN, "stopped: %s", why);
+    stopped = true;
+}
+// Only this weapon is dropped, the others go on.
+void leaveOut(Weapon& w, const char* why) {
+    w.sell = false;
+    w.on = false;
+    log(VISE_LOG_WARN, "%s left out: %s", w.name, why);
+}
+vise_status_t place(Hook& h) {
+    if (h.on) return VISE_OK;
+    vise_hook_desc_v1 d{};
+    d.size = sizeof(d);
+    d.target_rva = h.rva;
+    d.detour = h.detour;
+    d.original = h.original;
+    d.expected = h.head;
+    d.expected_len = h.len;
+    const vise_status_t s = api->register_hook(api->ctx, &d, &h.handle);
+    h.on = s == VISE_OK;
+    return s;
+}
+// true when the hooks are in place; false means later or refused
+bool install() {
+    uint32_t p = 0, t = 0, f = 0;
+    if (!root(kPistol, p) || !root(kW10, t) || !p) return false;  // weapon data not there yet
+    if (p != kPistolRoot || t != kW10Root) { refuse("root native answers differently for the reference weapons"); return false; }
+    if (!rootHook.on) {
+        const vise_status_t s = place(rootHook);
+        if (s == VISE_ERR_UNAVAILABLE) return false;
+        if (s != VISE_OK) { refuse(vise_status_name(s)); return false; }
+        // Self test through the game's own native: only the weapon under test may change, and it must change back.
+        for (Weapon& w : weapons) {
+            if (!w.on) continue;
+            if (!root(w.key, f)) { refuse("self test failed"); return false; }
+            if (f) { log(VISE_LOG_INFO, "%s has root component %08X of its own", w.name, f); continue; }
+            w.sell = true;
+            bool ok = root(w.key, f) && f == w.key && root(kPistol, p) && p == kPistolRoot && root(kW10, t) && t == kW10Root;
+            for (const Weapon& o : weapons) if (&o != &w && o.on) ok = ok && root(o.key, f) && f != o.key;
+            w.sell = false;
+            if (!ok || !root(w.key, f) || f) { refuse("self test failed"); return false; }
+        }
+        asked = 0;
+    }
+    uint8_t head[sizeof(kGetHead)]{};
+    if (!rd(base + kGetRva, head) || std::memcmp(head, kGetHead, sizeof(head))) { refuse("item function looks different"); return false; }
+    getItem = reinterpret_cast<GetFn>(base + kGetRva);
+    for (Hook& h : ownedHooks) {
+        const vise_status_t s = place(h);
+        if (s == VISE_ERR_UNAVAILABLE) return false;
+        if (s != VISE_OK) { refuse(vise_status_name(s)); return false; }
+    }
+    showOwned = true;
+    log(VISE_LOG_INFO, "%s", "hooks ready, self test passed");
+    return true;
+}
+
+// ---- game data ---------------------------------------------------------------------------------------
+uintptr_t gameAlloc(size_t bytes) {
+    static const uint8_t want[10] = {0x48, 0x89, 0xC8, 0x48, 0x89, 0xD1, 0x48, 0x89, 0xC2, 0xE9};
+    uint8_t got[10]{};
+    if (!rd(base + kAlloc, got) || std::memcmp(got, want, sizeof(got))) return 0;
+    using Fn = void* (*)(uint64_t, uint64_t);
+    return reinterpret_cast<uintptr_t>(reinterpret_cast<Fn>(base + kAlloc)(16, bytes));
+}
+// Pointer first, then count: a reader in between sees the old array or the new one with the old count.
+// New arrays are never shorter than the old one, so both are valid.
+bool swapList(uintptr_t field, const Header& old, uintptr_t fresh, uint16_t n) {
+    Header h{};
+    if (!rd(field, h) || std::memcmp(&h, &old, sizeof(h))) return false;
+    const uint16_t counts[2] = {n, n};
+    return wr(field, fresh) && wr(field + 8, counts);
+}
+bool publish(uintptr_t slot, uintptr_t db, uintptr_t field, const Header& old, uintptr_t fresh, uint16_t n) {
+    uintptr_t now = 0;
+    return rd(slot, now) && now == db && swapList(field, old, fresh, n);
+}
+template <class Row> bool findRow(const Header& h, uint32_t key, Row& row, uint32_t& at) {
+    uint32_t lo = 0, hi = h.count;
+    while (lo < hi) {
+        const uint32_t mid = (lo + hi) / 2;
+        if (!rd(h.ptr + mid * sizeof(Row), row)) return false;
+        if (row.key < key) lo = mid + 1; else hi = mid;
+    }
+    at = lo;
+    return lo < h.count && rd(h.ptr + lo * sizeof(Row), row) && row.key == key;
+}
+
+// Copy of a sorted game array with one row put in at `at`.
+template <class Row> uintptr_t withRow(const Header& h, uint32_t at, const Row& row) {
+    const uintptr_t p = gameAlloc((h.count + size_t{1}) * sizeof(Row));
+    if (!p) return 0;
+    uint8_t buf[4096];
+    const size_t cut = at * sizeof(Row), total = h.count * sizeof(Row);
+    for (size_t o = 0; o < total;) {
+        size_t n = total - o < sizeof(buf) ? total - o : sizeof(buf);
+        if (o < cut && o + n > cut) n = cut - o;
+        if (!rdraw(h.ptr + o, buf, n) || !wrraw(p + o + (o >= cut ? sizeof(Row) : 0), buf, n)) return 0;
+        o += n;
+    }
+    return wr(p + cut, row) ? p : 0;
+}
+
+// Writes the item's price record: the shop cost with new numbers, for ammo with the free cost in front.
+// The free cost counts in single rounds: the shop gives 3 * (shop pack) of them with a new weapon.
+// 1 done, 0 later, -1 weapon left out
+int setCosts(Weapon& w, bool forAmmo) {
+    const uint32_t item = forAmmo ? w.ammo : w.key, stock = forAmmo ? w.stockAmmoPrice : w.stockPrice;
+    const uint32_t newPack = forAmmo ? w.pack : 1, newPrice = forAmmo ? w.ammoPrice : w.price;
+    uintptr_t& doneDb = forAmmo ? w.ammoCostDb : w.weaponCostDb;
+    uintptr_t db = 0;
+    Header h{};
+    if (!rd(base + kCostDb, db) || !db || !rd(db + 0x30, h) || !h.count) return 0;
+    if (db == doneDb) return 1;
+    if (!forAmmo && stock == newPrice) { doneDb = db; return 1; }
+    if (!forAmmo && !stock) {  // no record: VISE adds one
+        const uint64_t a[3] = {item, newPrice, item};
+        uint64_t ok = 0;
+        if (!call(N_COST_SET, a, 3, &ok, 1) || static_cast<int32_t>(ok) != 1) return 0;
+        doneDb = db;
+        return 1;
+    }
+    Cost mine{}, ref{};
+    Variant shop{}, model[2]{};
+    Currency cur{};
+    uint32_t at = 0, refAt = 0;
+    if (!findRow(h, kTemplate, ref, refAt)) return 0;
+    if (ref.variants.count != 2 || !rd(ref.variants.ptr, model) || model[0].id != kCostFree || model[0].currencies.count ||
+        model[0].unlocks.count || model[1].id != kCostShop || model[1].currencies.count != 1 || model[1].unlocks.count ||
+        !rd(model[1].currencies.ptr, cur) || cur.id != kCash) {
+        refuse("revolver ammo's price does not look as expected");
+        return -1;
+    }
+    const bool found = findRow(h, item, mine, at);
+    bool expected = found == (stock != 0);
+    if (expected && found)
+        expected = mine.variants.count == 1 && rd(mine.variants.ptr, shop) && shop.id == kCostShop && shop.pack == 1 && shop.currencies.count == 1 &&
+                   !shop.unlocks.count && rd(shop.currencies.ptr, cur) && cur.id == kCash && cur.amount == stock;
+    if (!expected) { leaveOut(w, forAmmo ? "the game's ammo price looks different" : "the game's price looks different"); return -1; }
+    if (!found) {
+        shop = model[1];
+        mine = ref;
+        mine.key = item;
+        mine.a = mine.b = 0;
+    }
+    const uint16_t n = forAmmo ? 2 : 1;
+    const Header old = mine.variants;
+    Variant v[2]{model[0], shop};
+    v[0].pack = 1;
+    v[1].pack = newPack;
+    cur.amount = newPrice;
+    const uintptr_t pv = gameAlloc(n * sizeof(Variant)), pc = gameAlloc(sizeof(cur));
+    if (!pv || !pc) { refuse("game allocator not available"); return -1; }
+    v[1].currencies.ptr = pc;
+    v[1].currencies.count = v[1].currencies.cap = 1;
+    if (!wr(pc, cur) || !wrraw(pv, forAmmo ? v : v + 1, n * sizeof(Variant))) return 0;
+    const uint16_t more = static_cast<uint16_t>(h.count + 1);
+    uintptr_t fresh = 0;
+    const uintptr_t field = h.ptr + at * sizeof(Cost) + offsetof(Cost, variants);
+    if (found) {
+        if (!publish(base + kCostDb, db, field, old, pv, n)) return 0;
+    } else {
+        mine.variants.ptr = pv;
+        mine.variants.count = mine.variants.cap = n;
+        fresh = h.count < 0xFFFF ? withRow(h, at, mine) : 0;
+        if (!fresh || !publish(base + kCostDb, db, db + 0x30, h, fresh, more)) return 0;
+    }
+    uint64_t got = 0;
+    if (!ask(N_COSTS, item, got) || static_cast<uint32_t>(got) != n) {
+        if (found) publish(base + kCostDb, db, field, Header{pv, n, n, old.rest}, old.ptr, old.count);
+        else publish(base + kCostDb, db, db + 0x30, Header{fresh, more, more, h.rest}, h.ptr, h.count);
+        leaveOut(w, "the game does not read the new price; taken back");
+        return -1;
+    }
+    doneDb = db;
+    return 1;
+}
+
+// true when the ammo is the item this mod knows
+bool checkAmmo(Weapon& w) {
+    if (w.ammoOk) return true;
+    uint64_t r = 0, t = 0;
+    uint32_t mine[32]{}, ref[32]{};
+    const uint64_t a[1] = {w.key}, b[3] = {w.ammo, reinterpret_cast<uintptr_t>(mine), 0}, c[3] = {kTemplate, reinterpret_cast<uintptr_t>(ref), 0};
+    if (!call(N_AMMO_OF, a, 1, &t, 1) || !call(N_INFO, c, 3, &r, 1) || !(r & 0xff)) return false;  // not loaded yet
+    if (static_cast<uint32_t>(t) != w.ammo || !call(N_INFO, b, 3, &r, 1) || !(r & 0xff) || mine[1] != ref[1] || mine[2] != ref[2]) {
+        log(VISE_LOG_WARN, "ammo %08X, kind %08X %08X, revolver ammo %08X %08X", static_cast<uint32_t>(t), mine[1], mine[2], ref[1], ref[2]);
+        leaveOut(w, "its ammo is not what this mod knows");
+        return false;
+    }
+    return w.ammoOk = true;
+}
+
+// A copy of the ammo's own limit list goes in place of the old one, so no other item can be affected.
+// 1 raised now, 0 not there yet, -1 not as expected (found says what is there)
+int writeLimit(uintptr_t db, Weapon& w, int& found) {
+    Header items{}, h{};
+    if (!rd(db + 0x58, items) || !items.count) return 0;
+    uint32_t lo = 0, hi = items.count, key = 0;
+    while (lo < hi) {
+        const uint32_t mid = (lo + hi) / 2;
+        if (!rd(items.ptr + mid * uintptr_t{0x68}, key)) return 0;
+        if (key < w.ammo) lo = mid + 1; else hi = mid;
+    }
+    const uintptr_t row = items.ptr + lo * uintptr_t{0x68}, def = row + 8;
+    uint32_t id = 0;
+    if (lo >= items.count || !rd(row, key) || key != w.ammo) return 0;
+    SlotLimit list[8]{};
+    int at = -1;
+    const bool shape = rd(def + 8, id) && id == w.ammo && rd(def + 0x40, h) && h.count && h.count <= 8 && rdraw(h.ptr, list, h.count * sizeof(SlotLimit));
+    if (shape) for (int i = 0; i < h.count; i++) if (list[i].slot == kAmmoSlot) at = i;
+    found = at < 0 ? -1 : static_cast<int>(list[at].max);
+    if (at < 0 || list[at].max != w.stockMax) return -1;
+    list[at].max = w.maxAmmo;
+    const uintptr_t fresh = gameAlloc(h.count * sizeof(SlotLimit));
+    if (!fresh || !wrraw(fresh, list, h.count * sizeof(SlotLimit)) || !swapList(def + 0x40, h, fresh, h.count)) return 0;
+    w.limitField = def + 0x40;
+    w.limitOld = h;
+    w.limitNew = Header{fresh, h.count, h.count, h.rest};
+    return 1;
+}
+// Called from the game's loader: no natives and no log here, raiseLimit checks and reports it later.
+void raiseEarly(uintptr_t db) {
+    for (Weapon& w : weapons) {
+        int found = 0;
+        if (w.on && w.maxAmmo > w.stockMax && w.earlyDb.load(std::memory_order_acquire) != db && writeLimit(db, w, found) == 1)
+            w.earlyDb.store(db, std::memory_order_release);
+    }
+}
+// A surprise here only switches this part off.
+void raiseLimit(Weapon& w) {
+    uintptr_t db = 0;
+    if (w.limitOff || w.maxAmmo <= w.stockMax || !rd(base + kItemDb, db) || !db || db == w.limitDb) return;
+    const bool early = w.earlyDb.load(std::memory_order_acquire) == db;
+    int found = 0;
+    const int done = early ? 1 : writeLimit(db, w, found);
+    if (!done) return;  // not loaded yet
+    if (done < 0) {
+        log(VISE_LOG_WARN, "%s: carry limit left alone: expected %u, found %d", w.name, w.stockMax, found);
+        w.limitOff = true;
+        return;
+    }
+    const uint64_t a[3] = {w.ammo, kAmmoSlot, 0};
+    uint64_t r = 0;
+    if (!call(N_SLOT_MAX, a, 3, &r, 1) || static_cast<uint32_t>(r) != w.maxAmmo) {
+        publish(base + kItemDb, db, w.limitField, w.limitNew, w.limitOld.ptr, w.limitOld.count);
+        log(VISE_LOG_WARN, "%s: carry limit taken back, the game does not read the new value", w.name);
+        w.limitOff = true;
+        return;
+    }
+    w.limitDb = db;
+    log(VISE_LOG_INFO, "%s: carry limit %u -> %u%s", w.name, w.stockMax, w.maxAmmo, early ? ", in place before the save was loaded" : "");
+}
+
+bool unlock(uint32_t key) {
+    if (yes(N_VISIBLE, key) && yes(N_UNLOCKED, key) && yes(N_FORSALE, key)) return true;
+    if (!yes(N_VISIBLE, kPistol) || !yes(N_UNLOCKED, kPistol)) return false;  // unlocks not loaded yet
+    uintptr_t db = 0, p = 0;
+    UnlockTable t{};
+    if (!rd(base + kUnlockDb, db) || !db || !rd(db, t) || !t.slots || t.slots > 1048576 || (t.slots & (t.slots - 1)) || !t.rows) return false;
+    uint32_t i = key & (t.slots - 1);
+    for (int j = 0; j < 512 && !p; j++, i = (i + 1) & (t.slots - 1)) {
+        UnlockRow r{};
+        if (!rd(t.rows + i * sizeof(r), r) || !r.key) return false;
+        if (r.key == key) p = r.value;
+    }
+    uint8_t f = 0;
+    if (p < 0x10000 || !rd(p, f)) return false;
+    const uint8_t next = f | kUnlockMask;
+    if (next != f && !wr(p, next)) return false;
+    return yes(N_VISIBLE, key) && yes(N_UNLOCKED, key) && yes(N_FORSALE, key);
+}
+
+uintptr_t findNode(uintptr_t node, int depth, int& budget, uint32_t want) {
+    uint32_t key = 0;
+    uintptr_t list = 0;
+    uint16_t n = 0;
+    if (depth > 8 || --budget < 0 || !rd(node, key)) return 0;
+    if (key == want) return node;
+    if (!rd(node + 0x18, list) || !rd(node + 0x20, n) || n > 128) return 0;
+    for (uint16_t i = 0; i < n; i++) {
+        uintptr_t c = 0;
+        if (!rd(list + i * sizeof(c), c)) return 0;
+        if (const uintptr_t f = findNode(c, depth + 1, budget, want)) return f;
+    }
+    return 0;
+}
+struct Page { uintptr_t field; Header list; MenuRow rows[33 + kWeapons]; };
+bool openPage(uint32_t set, uint32_t key, const Header& menus, Page& p) {
+    for (uint32_t i = 0; i < menus.count; i++) {
+        uint32_t k = 0;
+        Header roots{};
+        if (!rd(menus.ptr + i * 0x28, k) || k != set) continue;
+        if (!rd(menus.ptr + i * 0x28 + 8, roots) || roots.count > 128) return false;
+        int budget = 400;
+        for (uint32_t j = 0; j < roots.count; j++) {
+            uintptr_t c = 0, node = 0;
+            if (!rd(roots.ptr + j * sizeof(c), c) || (node = findNode(c, 0, budget, key)) == 0) continue;
+            p.field = node + 0x28;
+            return rd(p.field, p.list) && p.list.count && p.list.count <= 32 && rdraw(p.list.ptr, p.rows, p.list.count * sizeof(MenuRow));
+        }
+    }
+    return false;
+}
+int rowOf(const Page& p, uint32_t key) {
+    for (int i = 0; i < p.list.count; i++) if (p.rows[i].key == key) return i;
+    return -1;
+}
+// Copy of the reference item's row at the end of the page, in memory only; savePage puts it into the game.
+void addRow(Page& p, int& n, uint32_t item, int like, bool ownPage) {
+    if (rowOf(p, item) >= 0) return;
+    MenuRow& r = p.rows[n++];
+    r = p.rows[like];
+    r.key = item;
+    if (!ownPage) r.group = 0;  // no parts: the pistols' customization page would be empty
+}
+bool savePage(uintptr_t db, const Page& p, int n) {
+    if (n == p.list.count) return true;
+    const size_t bytes = static_cast<size_t>(n) * sizeof(MenuRow);
+    const uintptr_t fresh = gameAlloc(bytes);
+    return fresh && wrraw(fresh, p.rows, bytes) && publish(base + kMenuDb, db, p.field, p.list, fresh, static_cast<uint16_t>(n));
+}
+// The source list is sorted by item.
+bool addSource(uintptr_t db, uintptr_t field, uint32_t item, uint32_t node) {
+    Header h{};
+    SourceRow row{}, buf[1001];
+    uint32_t at = 0;
+    if (!rd(field, h) || !h.count || h.count > 1000) return false;
+    if (findRow(h, item, row, at)) return true;
+    if (!rdraw(h.ptr, buf, h.count * sizeof(SourceRow))) return false;
+    std::memmove(buf + at + 1, buf + at, (h.count - at) * sizeof(SourceRow));
+    buf[at] = {item, node};
+    const size_t bytes = (h.count + size_t{1}) * sizeof(SourceRow);
+    const uintptr_t fresh = gameAlloc(bytes);
+    return fresh && wrraw(fresh, buf, bytes) && publish(base + kMenuDb, db, field, h, fresh, static_cast<uint16_t>(h.count + 1));
+}
+bool listed(uint32_t set, uint32_t item, uint32_t node) {
+    const uint64_t a[5] = {item, set, 0, node, 0};
+    uint64_t r = 0;
+    return call(N_LISTED, a, 5, &r, 1) && (r & 0xff);
+}
+
+// The menu database's lists; field is where the set's source list hangs.
+bool openMenus(uintptr_t db, uint32_t set, Header& menus, uintptr_t& field, Header& src) {
+    Header sets{};
+    if (!rd(db + 0x20, sets) || !rd(db + 0x10, menus) || !sets.count || sets.count > 4096 || !menus.count || menus.count > 4096) return false;
+    for (uint32_t i = 0; i < sets.count; i++) {
+        uint32_t k = 0;
+        if (!rd(sets.ptr + i * 0x18, k)) return false;
+        if (k != set) continue;
+        field = sets.ptr + i * 0x18 + 8;
+        return rd(field, src) && src.count && src.count <= 1000;
+    }
+    return false;
+}
+
+// 1 done, 0 later, -1 refused
+int addToShop() {
+    uintptr_t db = 0, field = 0;
+    Header menus{}, src{};
+    if (!rd(base + kMenuDb, db) || !db) return 0;
+    if (db == menuDone) return 1;
+    if (!openMenus(db, kGunSet, menus, field, src)) return 0;
+    Page guns{}, ammo{};
+    SourceRow row{};
+    uint32_t at = 0;
+    const bool gunsOk = openPage(kGunSet, kPistolNode, menus, guns), ammoOk = openPage(kGunSet, kAmmoNode, menus, ammo);
+
+    if (!findRow(src, kPistol, row, at) || row.node != kPistolNode || !findRow(src, kTemplate, row, at) || row.node != kAmmoNode) {
+        refuse("the shop's list looks different");
+        return -1;
+    }
+    const int g = gunsOk ? rowOf(guns, kPistol) : -1, m = ammoOk ? rowOf(ammo, kTemplate) : -1;
+    if (g < 0 || m < 0 || guns.rows[g].tag != kItemTag || ammo.rows[m].tag != kItemTag) { refuse("the shop's pages look different"); return -1; }
+
+    int guns_n = guns.list.count, ammo_n = ammo.list.count;
+    for (const Weapon& w : weapons) {
+        if (!w.on) continue;
+        if (!addSource(db, field, w.key, kPistolNode) || !addSource(db, field, w.ammo, kAmmoNode)) return 0;  // skips what is there
+        addRow(guns, guns_n, w.key, g, false);
+        addRow(ammo, ammo_n, w.ammo, m, true);
+    }
+    if (!savePage(db, guns, guns_n) || !savePage(db, ammo, ammo_n)) return 0;
+    menuDone = db;
+    log(VISE_LOG_INFO, "gun shop: pistol page %u -> %d entries, ammo page %u -> %d", guns.list.count, guns_n, ammo.list.count, ammo_n);
+    for (const Weapon& w : weapons) {
+        if (!w.on) continue;
+        const bool a = listed(kGunSet, w.key, kPistolNode), b = listed(kGunSet, w.ammo, kAmmoNode);
+        log(a && b ? VISE_LOG_INFO : VISE_LOG_WARN, "%s: listed weapon=%d ammo=%d", w.name, a ? 1 : 0, b ? 1 : 0);
+    }
+    return 1;
+}
+
+// The weapon locker's choice of weapons to carry is a menu of its own with the same pistol page. A weapon missing there
+// gets the kind of line the game gives the Coil Shocker: no parts page. A surprise only leaves the locker as it is.
+void addToLocker() {
+    uintptr_t db = 0, field = 0;
+    Header menus{}, src{};
+    if (!rd(base + kMenuDb, db) || !db || db == lockerDone) return;
+    Page guns{};
+    SourceRow row{};
+    uint32_t at = 0;
+    const int g = openMenus(db, kLockerSet, menus, field, src) && openPage(kLockerSet, kPistolNode, menus, guns) ? rowOf(guns, kPistol) : -1;
+    if (g < 0 || guns.rows[g].tag != kItemTag || !findRow(src, kPistol, row, at) || row.node != kPistolNode) {
+        log(VISE_LOG_WARN, "%s", "weapon locker left alone: its menu looks different");
+        lockerDone = db;
+        return;
+    }
+    int n = guns.list.count;
+    for (const Weapon& w : weapons) {
+        if (!w.on) continue;
+        if (!addSource(db, field, w.key, kPistolNode)) return;  // skips what is there
+        const int before = n;
+        addRow(guns, n, w.key, g, false);
+        if (n != before) guns.rows[before].presentation = 0;
+    }
+    if (!savePage(db, guns, n)) return;
+    lockerDone = db;
+    bool all = true;
+    for (const Weapon& w : weapons) all = all && (!w.on || listed(kLockerSet, w.key, kPistolNode));
+    log(all ? VISE_LOG_INFO : VISE_LOG_WARN, "weapon locker: pistol page %u -> %d entries, listed=%d", guns.list.count, n, all ? 1 : 0);
+}
+
+void nameAmmo(Weapon& w) {
+    w.textDone = true;
+    uint64_t r = 0;
+    const uint64_t a[1] = {w.ammo}, b[2] = {w.ammo, reinterpret_cast<uintptr_t>(w.label)};
+    if (call(N_LABEL, a, 1, &r, 1) && (r & 0xff)) return;  // the game has a name of its own
+    const bool ok = call(N_TEXT_SET, b, 2, &r, 1) && static_cast<int32_t>(r) == 1;
+    log(ok ? VISE_LOG_INFO : VISE_LOG_WARN, "%s: no ammo name in the game, set own name: %d", w.name, ok ? 1 : 0);
+}
+
+void watchPlayer() {
+    uint64_t ped[2]{}, r = 0;
+    if (!call(N_PED, nullptr, 0, ped, 2) || (!ped[0] && !ped[1])) {
+        for (Weapon& w : weapons) { w.sell = false; w.owned = -1; }
+        return;
+    }
+    const bool other = ped[0] != lastPed[0] || ped[1] != lastPed[1];
+    std::memcpy(lastPed, ped, sizeof(ped));
+    for (Weapon& w : weapons) {
+        if (!w.on) continue;
+        if (other) w.owned = w.lastAmmo = -1;
+        const uint64_t h[5] = {ped[0], ped[1], w.key, 0, 0}, m[3] = {ped[0], ped[1], w.ammo}, c[3] = {ped[0], ped[1], w.key};
+        if (!call(N_HAS, h, 5, &r, 1)) { w.sell = false; continue; }
+        const int now = (r & 0xff) ? 1 : 0;
+        w.sell = !now && menuDone;
+        const int count = call(N_AMMO, m, 3, &r, 1) ? static_cast<int32_t>(r) : -1;
+        if (now != w.owned) {
+            const int clip = now && call(N_CLIP, c, 3, &r, 1) ? static_cast<int32_t>(r) : -1;
+            if (now) log(VISE_LOG_INFO, "%s: owned, ammo %d, magazine %d", w.name, count, clip);
+            else log(VISE_LOG_INFO, "%s: not owned, the shop may sell it (ammo %d)", w.name, count);
+        }
+        if (now && w.lastAmmo >= 0 && count > w.lastAmmo) log(VISE_LOG_INFO, "%s: ammo %d -> %d", w.name, w.lastAmmo, count);
+        w.owned = now;
+        w.lastAmmo = count;
+    }
+    if (!askedLogged && asked.load(std::memory_order_relaxed)) { askedLogged = true; log(VISE_LOG_INFO, "%s", "the shop asked for a weapon's root component"); }
+    if (!entryLogged && entries.load(std::memory_order_relaxed)) { entryLogged = true; log(VISE_LOG_INFO, "%s", "the shop looked for an owned weapon and found it"); }
+}
+
+// true when the weapon can be listed or is left out; false means later
+bool prepare(Weapon& w) {
+    if (!w.on) return true;
+    if (!yes(N_VALID, w.key) || !checkAmmo(w)) return !w.on;
+    raiseLimit(w);
+    const uintptr_t before = w.ammoCostDb;
+    if (setCosts(w, false) != 1 || setCosts(w, true) != 1) return !w.on;
+    if (w.ammoCostDb != before) log(VISE_LOG_INFO, "%s: $%u, ammo %u for $%u", w.name, w.price, w.pack, w.ammoPrice);
+    if (!w.textDone) nameAmmo(w);
+    if (unlock(w.key) && unlock(w.ammo)) return true;
+    if (!waitLogged) log(VISE_LOG_INFO, "%s: not unlocked yet, trying again", w.name);
+    waitLogged = true;
+    return false;
+}
+
+// 1 found, 0 not there yet, -1 other build
+int findGame() {
+    vise_target_image_info_v1 img{};
+    img.size = sizeof(img);
+    if (api->target_image(api->ctx, &img) != VISE_OK || !img.base_address) return 0;
+    if (img.image_size != kImageSize || img.coff_timestamp != kImageStamp) return -1;
+    base = static_cast<uintptr_t>(img.base_address);
+    return 1;
+}
+// At plugin start, before the game has loaded its databases and long before the first tick.
+void watchLoader() {
+    uintptr_t db = 0;
+    const int game = findGame();
+    if (game < 0) return;  // work() says so
+    const vise_status_t s = game ? place(mountHook) : VISE_ERR_UNAVAILABLE;
+    if (s != VISE_OK) log(VISE_LOG_WARN, "carry limits come late (%s): ammo above the game's own limit is cut down at game start", vise_status_name(s));
+    else if (rd(base + kItemDb, db) && db) log(VISE_LOG_INFO, "%s", "the item database was there before this mod");
+}
+
+void work() {
+    if (!base) {
+        const int game = findGame();
+        if (game < 0) return refuse("other game build");
+        if (!game) return;
+    }
+    // Hooks first: without them the shop would only show the weapons as sold out.
+    if (!hooksReady && !(hooksReady = install())) return;
+    bool ready = true, any = false;
+    for (Weapon& w : weapons) {
+        ready = prepare(w) && ready;
+        if (stopped) return;
+        any = any || w.on;
+    }
+    if (!any) return refuse("no weapon left to sell");
+    if (ready && addToShop() == 1) addToLocker();
+}
+
+void VISE_CALL tick(void*, double dt) {
+    if (stopped) return;
+    workWait -= dt;
+    ownWait -= dt;
+    if (workWait <= 0) { workWait = 1.0; work(); }
+    if (!stopped && hooksReady && ownWait <= 0) { ownWait = 0.25; watchPlayer(); }
+}
+
+// Full path of this plugin with the file name replaced; empty when unknown.
+bool beside(const char* name, char (&path)[MAX_PATH]) {
+    HMODULE self = nullptr;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCSTR>(&tick), &self)) return false;
+    const DWORD n = GetModuleFileNameA(self, path, MAX_PATH);
+    char* slash = n && n < MAX_PATH ? std::strrchr(path, '\\') : nullptr;
+    return slash && !strcpy_s(slash + 1, static_cast<size_t>(path + MAX_PATH - slash - 1), name);
+}
+const char* oldPlugin() {
+    char path[MAX_PATH]{};
+    for (const char* name : {"coil-shocker.asi", "coil-shocker-native.asi", "coil-shocker-root.asi", "coil-shocker-owned.asi", "coil-shocker-ammo.asi", "flare-gun.asi"})
+        if (beside(name, path) && GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return name;
+    return nullptr;
+}
+void readIni() {
+    char path[MAX_PATH]{};
+    if (!beside("special-weapons-buyable.ini", path)) return;
+    for (Weapon& w : weapons) {
+        const auto number = [&](const char* k, uint32_t lo, uint32_t hi, uint32_t& v) {
+            const UINT n = GetPrivateProfileIntA(w.section, k, static_cast<INT>(v), path);
+            if (n >= lo && n <= hi) v = n;
+        };
+        uint32_t on = 1;
+        number("enabled", 0, 1, on);
+        w.on = on != 0;
+        number("price", 1, 10000000, w.price);
+        number("ammo_pack", 1, w.stockMax, w.pack);
+        number("ammo_price", 1, 100000, w.ammoPrice);
+        number("ammo_max", w.stockMax, 999, w.maxAmmo);
+        char name[sizeof(w.label)]{};
+        if (GetPrivateProfileStringA(w.section, "ammo_name", "", name, sizeof(name), path)) std::memcpy(w.label, name, sizeof(name));
+    }
+}
+}  // namespace
+
+VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
+    if (!host || !info || host->abi_major != 1 || host->abi_minor < 6 ||
+        host->size < offsetof(vise_host_api_v1, unregister_hook) + sizeof(host->unregister_hook) || !host->log || !host->register_tick ||
+        !host->invoke_native || !host->target_image || !host->register_hook || !host->unregister_hook || !host->query_capability)
+        return VISE_ERR_ABI_MISMATCH;
+    api = host;
+    info->size = sizeof(*info);
+    info->abi_major = 1;
+    info->abi_minor = 6;
+    info->name = sv("Special Weapons Buyable");
+    info->version = sv("1.0.1");
+    info->author = sv("Solilord");
+    int32_t hooks = 0;
+    host->query_capability(host->ctx, sv("hooks"), &hooks);
+    if (!hooks) {
+        log(VISE_LOG_WARN, "%s", "inactive: VISE reports no hooks capability");
+        return VISE_ERR_NOT_SUPPORTED;
+    }
+    if (const char* old = oldPlugin()) {
+        log(VISE_LOG_WARN, "inactive: delete %s, this mod replaces it", old);
+        return VISE_ERR_ALREADY_REGISTERED;
+    }
+    readIni();
+    log(VISE_LOG_INFO, "%s", "Special Weapons Buyable 1.0.1 loaded");
+    for (const Weapon& w : weapons)
+        if (w.on) log(VISE_LOG_INFO, "%s: $%u, ammo %u for $%u, carry limit %u", w.name, w.price, w.pack, w.ammoPrice, w.maxAmmo);
+        else log(VISE_LOG_INFO, "%s: switched off in the .ini", w.name);
+    watchLoader();
+    return host->register_tick(host->ctx, tick, nullptr, &tickHandle);
+}
+VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host) {
+    stopped = true;
+    for (Weapon& w : weapons) w.sell = false;
+    showOwned = false;
+    if (host && tickHandle.id && host->unregister_tick) host->unregister_tick(host->ctx, tickHandle);
+}
