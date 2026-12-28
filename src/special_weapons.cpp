@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <iterator>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -766,11 +767,67 @@ bool beside(const char* name, char (&path)[MAX_PATH]) {
     char* slash = n && n < MAX_PATH ? std::strrchr(path, '\\') : nullptr;
     return slash && !strcpy_s(slash + 1, static_cast<size_t>(path + MAX_PATH - slash - 1), name);
 }
-const char* oldPlugin() {
+// Beside a predecessor this mod does nothing but say so on the screen, with the full path of each file. The time counts
+// from the first tick, when the loading screens are over. The texts are written before the overlay thread can read them.
+constexpr double kNoticeSeconds = 60;
+constexpr const char* kOldPlugins[] = {"coil-shocker.asi", "coil-shocker-native.asi", "coil-shocker-root.asi", "coil-shocker-owned.asi", "coil-shocker-ammo.asi", "flare-gun.asi"};
+char noticePaths[std::size(kOldPlugins)][MAX_PATH * 3];  // UTF-8
+int noticeCount = 0;
+std::atomic<double> noticeTime{0};
+vise_handle_t hudHandle{};
+
+// Finds the predecessors in this folder; `names` is for the log, which gets no paths because people post it.
+bool oldPlugins(char (&names)[160]) {
     char path[MAX_PATH]{};
-    for (const char* name : {"coil-shocker.asi", "coil-shocker-native.asi", "coil-shocker-root.asi", "coil-shocker-owned.asi", "coil-shocker-ammo.asi", "flare-gun.asi"})
-        if (beside(name, path) && GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return name;
-    return nullptr;
+    names[0] = 0;
+    for (const char* name : kOldPlugins) {
+        if (!beside(name, path) || GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) continue;
+        if (names[0]) strcat_s(names, ", ");
+        strcat_s(names, name);
+        wchar_t wide[MAX_PATH]{};
+        char (&out)[MAX_PATH * 3] = noticePaths[noticeCount++];
+        if (!MultiByteToWideChar(CP_ACP, 0, path, -1, wide, MAX_PATH) || !WideCharToMultiByte(CP_UTF8, 0, wide, -1, out, sizeof(out), nullptr, nullptr)) strcpy_s(out, name);
+    }
+    return names[0] != 0;
+}
+
+void VISE_CALL noticeTick(void*, double dt) { noticeTime.store(noticeTime.load(std::memory_order_relaxed) + dt, std::memory_order_relaxed); }
+void VISE_CALL noticeHud(void*, const vise_draw_api_v1* d) {
+    const double t = noticeTime.load(std::memory_order_relaxed);
+    if (t <= 0 || t > kNoticeSeconds || !d || d->size < offsetof(vise_draw_api_v1, measure_text) + sizeof(d->measure_text) ||
+        !d->draw_rect || !d->draw_text || !d->measure_text) return;
+    vise_str_view_t lines[2 + std::size(kOldPlugins)] = {sv("Special Weapons Buyable is switched off"),
+                                                         sv("The old mod is still installed. Close the game and delete:")};
+    const int count = 2 + noticeCount;
+    for (int i = 2; i < count; i++) lines[i] = sv(noticePaths[i - 2]);
+    // Text of 1/36 screen height; a line that would not fit gets smaller, long paths for example.
+    const float size = d->viewport_height / 36, room = d->viewport_width * 0.8f;
+    float scale[std::size(lines)]{}, widest = 0;
+    for (int i = 0; i < count; i++) {
+        float w = 0, h = 0;
+        d->measure_text(d->ctx, lines[i], 1.0f, &w, &h);
+        if (!(w > 0) || !(h > 0)) return;
+        scale[i] = size / h * w > room ? room / w : size / h;
+        widest = scale[i] * w > widest ? scale[i] * w : widest;
+    }
+    if (!(widest > 0)) return;
+    const float line = size * 1.35f, pad = size;
+    const float w = widest + 2 * pad, h = static_cast<float>(count) * line + 2 * pad, x = (d->viewport_width - w) / 2, y = d->viewport_height * 0.12f;
+    d->draw_rect(d->ctx, x, y, w, h, 0.08f, 0.07f, 0.12f, 0.92f, 8);
+    d->draw_rect(d->ctx, x, y, pad * 0.3f, h, 1.0f, 0.42f, 0.24f, 1, 0);
+    for (int i = 0; i < count; i++)
+        d->draw_text(d->ctx, x + pad, y + pad + static_cast<float>(i) * line, lines[i], scale[i], 1, i == 1 ? 1.0f : 0.77f, i == 1 ? 1.0f : 0.24f, 1, VISE_TEXT_ALIGN_LEFT);
+}
+bool showNotice(const vise_host_api_v1* host) {
+    if (host->size < offsetof(vise_host_api_v1, unregister_hud) + sizeof(host->unregister_hud) || !host->register_hud || !host->unregister_hud) return false;
+    int32_t can = 0;
+    host->query_capability(host->ctx, sv("overlay_draw"), &can);
+    if (!can) return false;
+    if (host->register_hud(host->ctx, noticeHud, nullptr, &hudHandle) != VISE_OK) { hudHandle = {}; return false; }
+    if (host->register_tick(host->ctx, noticeTick, nullptr, &tickHandle) == VISE_OK) return true;
+    host->unregister_hud(host->ctx, hudHandle);
+    hudHandle = {};
+    return false;
 }
 void readIni() {
     char path[MAX_PATH]{};
@@ -803,7 +860,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     info->abi_major = 1;
     info->abi_minor = 6;
     info->name = sv("Special Weapons Buyable");
-    info->version = sv("1.0.1");
+    info->version = sv("1.0.2");
     info->author = sv("Solilord");
     int32_t hooks = 0;
     host->query_capability(host->ctx, sv("hooks"), &hooks);
@@ -811,12 +868,12 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
         log(VISE_LOG_WARN, "%s", "inactive: VISE reports no hooks capability");
         return VISE_ERR_NOT_SUPPORTED;
     }
-    if (const char* old = oldPlugin()) {
+    if (char old[160]; oldPlugins(old)) {
         log(VISE_LOG_WARN, "inactive: delete %s, this mod replaces it", old);
-        return VISE_ERR_ALREADY_REGISTERED;
+        return showNotice(host) ? VISE_OK : VISE_ERR_ALREADY_REGISTERED;  // the notice needs a loaded plugin
     }
     readIni();
-    log(VISE_LOG_INFO, "%s", "Special Weapons Buyable 1.0.1 loaded");
+    log(VISE_LOG_INFO, "%s", "Special Weapons Buyable 1.0.2 loaded");
     for (const Weapon& w : weapons)
         if (w.on) log(VISE_LOG_INFO, "%s: $%u, ammo %u for $%u, carry limit %u", w.name, w.price, w.pack, w.ammoPrice, w.maxAmmo);
         else log(VISE_LOG_INFO, "%s: switched off in the .ini", w.name);
@@ -827,5 +884,6 @@ VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host) {
     stopped = true;
     for (Weapon& w : weapons) w.sell = false;
     showOwned = false;
+    if (host && hudHandle.id) host->unregister_hud(host->ctx, hudHandle);
     if (host && tickHandle.id && host->unregister_tick) host->unregister_tick(host->ctx, tickHandle);
 }

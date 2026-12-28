@@ -48,7 +48,7 @@ This mod started as **Coil Shocker Shop** and sold exactly one weapon. Then the 
 3. Install this mod as described [below](#-install).
 4. If you changed the old settings, enter them again under `[coil_shocker]`. The old file is not read.
 
-If the old plugin is still in the folder, this mod switches itself off and says so in `vise.log`.
+If the old plugin is still in the folder, this mod switches itself off. A notice in the game then shows the full path of the file to delete.
 
 ## <img src="docs/icons/screenshots.svg" alt="" width="22"> Screenshots
 
@@ -126,6 +126,10 @@ Look for lines with `[SpecialWeapons]` in `vise.log` and include them in your re
 Run `build.cmd` with Visual Studio 2022 (C++ x64 tools). The result is in `build\`. `build.cmd test` also builds and runs the offline tests against a simulated game memory; they do not need the game.
 
 ## Changelog
+
+### 1.0.2
+
+- New: if an old plugin (`coil-shocker.asi` or `flare-gun.asi`) is still in the `plugins` folder, a notice in the game shows the full path of the file to delete. It shows for about a minute. Before, only `vise.log` said why this mod was switched off
 
 ### 1.0.1
 

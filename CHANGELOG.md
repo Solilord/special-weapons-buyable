@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- New: if an old plugin (`coil-shocker.asi` or `flare-gun.asi`) is still in the `plugins` folder, a notice in the game shows the full path of the file to delete. It shows for about a minute. Before, only `vise.log` said why this mod was switched off
+
 ## 1.0.1
 
 - The Flare Gun now also appears in the weapon locker

@@ -217,10 +217,24 @@ static void checkLocker(bool flare) {
 static u32 flarePrice() { Cost* w = cost(FL); C(w->v.n == 1); Var* v = reinterpret_cast<Var*>(w->v.ptr); C(v->id == SHOP && v->pack == 1); return reinterpret_cast<Cur*>(v->cur.ptr)->amount; }
 static void untouched(u32 k, u32 a) { C(!sourceNode(k) && !sourceNode(a) && !onPage(pistolNode, k) && !onPage(ammoNode, a) && rootOf(k) == 0); }
 static void put(const std::string& p) { FILE* f = nullptr; C(!fopen_s(&f, p.c_str(), "wb") && f); fclose(f); }
+// The overlay: collects what a frame draws and checks that it stays on the screen.
+static vise_hud_fn hud; static std::string shown; static int boxes;
+static vise_status_t VISE_CALL rhud(void*, vise_hud_fn f, void*, vise_handle_t* o) { C(!hud); hud = f; o->id = 77; return VISE_OK; }
+static vise_status_t VISE_CALL uhud(void*, vise_handle_t h) { C(hud && h.id == 77); hud = nullptr; return VISE_OK; }
+static void VISE_CALL drect(void*, float x, float y, float w, float h, float, float, float, float, float) { C(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1280 && y + h <= 720); boxes++; }
+static void VISE_CALL dmeasure(void*, vise_str_view_t t, float k, float* w, float* h) { *w = 14.0f * k * t.len; *h = 18.0f * k; }
+static void VISE_CALL dtext(void*, float x, float y, vise_str_view_t t, float k, float, float, float, float, int32_t align) {
+    C(align == VISE_TEXT_ALIGN_LEFT && k > 0 && x >= 0 && y >= 0 && x + 14 * k * t.len <= 1280 && y + 18 * k <= 720); shown.append(t.data, t.len); shown += '\n';
+}
+static void frame() {
+    vise_draw_api_v1 d{}; d.size = sizeof(d); d.viewport_width = 1280; d.viewport_height = 720; d.draw_rect = drect; d.draw_text = dtext; d.measure_text = dmeasure;
+    shown.clear(); boxes = 0; C(hud); hud(nullptr, &d);
+}
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
     setvbuf(stdout, nullptr, _IONBF, 0);
     const std::string from = argv[1], dir = std::string(argv[2]) + "\\", to = dir + "special-weapons-buyable.asi"; HO = host();
+    for (const char* old : {"coil-shocker.asi", "coil-shocker-root.asi", "flare-gun.asi"}) DeleteFileA((dir + old).c_str());  // left by a failed run
     {   // defaults
         world(); Plugin p = load(from, to, nullptr); run(4); C(has("stopped") == 0 && has("left out") == 0);
         checkGun(CO); checkGun(FL); checkLocker(true); checkAmmo(CA, 4, 20, 36); checkAmmo(FA, 1, 50, 18); C(flarePrice() == 375 && visePrice.size() == 1 && visePrice[CO] == 450);
@@ -275,5 +289,18 @@ int main(int argc, char** argv) {
         C(reinterpret_cast<decltype(Plugin::init)>(GetProcAddress(m, "vise_plugin_init"))(&HO, &info) != VISE_OK && nTicks == 0 && has(old) == 1);
         FreeLibrary(m); DeleteFileA((dir + old).c_str()); DeleteFileA(to.c_str());
     }
-    puts("ok predecessors"); puts("ALL OK");
+    puts("ok predecessors");
+    {   // the same with an overlay: a notice in the game names every old file, for a while, and nothing else happens
+        world(); HO.register_hud = rhud; HO.unregister_hud = uhud; put(dir + "coil-shocker.asi"); put(dir + "flare-gun.asi");
+        Plugin p = load(from, to, nullptr); C(hud && nTicks == 1 && hooked.empty() && has("inactive") == 1);
+        char abs[MAX_PATH]{}; C(GetFullPathNameA(dir.c_str(), MAX_PATH, abs, nullptr) && abs[1] == ':'); const std::string full = abs;
+        frame(); C(shown.empty() && !boxes);  // still loading
+        run(1); frame(); C(boxes && shown.find("Special Weapons Buyable is switched off") != std::string::npos && shown.find("\n" + full + "coil-shocker.asi\n" + full + "flare-gun.asi\n") != std::string::npos && has(full.c_str()) == 0);
+        C(shown.find("coil-shocker-root.asi") == std::string::npos); run(20); frame(); C(boxes); run(60); frame(); C(shown.empty() && !boxes);
+        C(hooked.empty() && source->n == 91 && limit(FA) == 6); untouched(FL, FA); untouched(CO, CA); drop(p); C(!hud);
+        DeleteFileA((dir + "coil-shocker.asi").c_str()); DeleteFileA((dir + "flare-gun.asi").c_str());
+        world(); Plugin q = load(from, to, nullptr); C(!hud); run(4); checkGun(FL); drop(q); puts("ok notice");  // clean folder: no notice
+        HO = host();
+    }
+    puts("ALL OK");
 }
