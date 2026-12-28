@@ -14,3 +14,9 @@ Never released publicly. Successor of [Coil Shocker Shop](https://github.com/Sol
 - Coil Shocker and Flare Gun in one plugin, with ammo for both
 - Each weapon has its own section in the settings and can be switched off
 - New file names: `special-weapons-buyable.asi` and `special-weapons-buyable.ini`
+
+## 0.9.0 (beta)
+
+Released as [Coil Shocker Shop](https://github.com/Solilord/coil-shocker-shop/releases/tag/v0.9.0).
+
+- First public version: Coil Shocker and its ammo in the gun shop
