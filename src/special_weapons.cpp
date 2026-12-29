@@ -861,6 +861,14 @@ void raiseMelee(const uint64_t* ped) {
     meleeLogged = true;
 }
 
+// Anywhere in the player's inventory, also when the ped does not have it because it was put away.
+bool inInventory(const uint64_t* ped, uint32_t key) {
+    uint64_t id = 0, guid[2]{};
+    if (!call(N_INVENTORY, ped, 2, &id, 1)) return false;
+    const uint64_t f[2] = {id, key};
+    return call(N_FIND, f, 2, guid, 2) && (guid[0] || guid[1]);
+}
+
 void watchPlayer() {
     uint64_t ped[2]{}, r = 0;
     if (!call(N_PED, nullptr, 0, ped, 2) || (!ped[0] && !ped[1])) {
@@ -876,7 +884,7 @@ void watchPlayer() {
         const uint64_t h[5] = {ped[0], ped[1], w.key, 0, 0}, m[3] = {ped[0], ped[1], w.ammo}, c[3] = {ped[0], ped[1], w.key};
         if (!call(N_HAS, h, 5, &r, 1)) { w.sell = false; continue; }
         const int now = (r & 0xff) ? 1 : 0;
-        w.sell = !now && menuDone && !w.thrown && !w.root;
+        w.sell = !now && menuDone && !w.thrown && !w.root && !inInventory(ped, w.key);
         const int count = !w.ammo ? 0 : call(N_AMMO, m, 3, &r, 1) ? static_cast<int32_t>(r) : -1;
         if (now != w.owned) {
             const int clip = now && w.ammo && call(N_CLIP, c, 3, &r, 1) ? static_cast<int32_t>(r) : -1;
