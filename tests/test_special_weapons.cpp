@@ -37,7 +37,7 @@ static std::map<u64, int> fnAt;       // rva -> slot
 static std::map<u64, u64> hooked;     // handle -> rva
 static std::map<u64, u64> before;     // rva -> previous slot value
 static u64 nextHandle = 100;
-static std::map<u32, u32> visePrice; static bool own[2], rootOfFlare; static u64 invGuid[2][2] = {{1, 11}, {2, 22}};
+static std::map<u32, u32> visePrice; static bool own[2], stored[2], rootOfFlare; static u64 invGuid[2][2] = {{1, 11}, {2, 22}};
 static bool refuseAmmoOf, ownHoming; static u32 loaded, soon; static bool stuck, ownMelee; static int32_t homingRockets, rpgRockets; static int ammoSets; static bool oddRoot; static u32 noUnlock; static int32_t ammoCount; static int refuseInner;
 static std::map<u32, std::string> texts;
 static vise_tick_fn ticks[4]; static int nTicks;
@@ -72,7 +72,7 @@ static void spec(u32 k, u8* type, u32 flags) { u8* s = arr<u8>(0x100); *reinterp
 static u8* inventory; static u64 inventories; static u8* gInventory(u64 all, u32 id) { C(all == inventories); return id == 77 ? inventory : nullptr; }  // by inventory number, as the game's own item natives do
 static u32& carried(int o) { return *reinterpret_cast<u32*>(inventory + o); }  // 3CC, 3D0 defaults long and short, 3D4 melee now, 3D8 its default
 static u32 gAmmoOf(u32 k) { return k == FL ? FA : k == HO_ || k == RP ? RA : k == SP ? SA : k == CO ? CA : 0; }
-static int who(const u64* g) { for (int i = 0; i < 2; i++) if (g && own[i] && g[0] == invGuid[i][0] && g[1] == invGuid[i][1]) return i; return -1; }
+static int who(const u64* g) { for (int i = 0; i < 2; i++) if (g && (own[i] || stored[i]) && g[0] == invGuid[i][0] && g[1] == invGuid[i][1]) return i; return -1; }
 static int32_t gCount(u32, const u64*, u32) { return 0; }
 static bool gEntry(u32, const u64*, u32, u32, void*) { return false; }
 static bool gInUse(u32, const u64*) { return false; }
@@ -135,7 +135,7 @@ static void menuDb() {
 static int cutFlare, cutCoil;
 static bool gMount(u8* loader, u64* res) { *reinterpret_cast<u64*>(loader + 0xC50) = *res; if (loader == G + 0xABB6950) { cutFlare = limit(FA); cutCoil = limit(CA); } return true; }
 static void world() {
-    for (auto& f : fnAt) (void)f; fnAt.clear(); hooked.clear(); before.clear(); L.clear(); texts.clear(); visePrice.clear(); nTicks = 0; own[0] = own[1] = rootOfFlare = false; ammoCount = 0; refuseInner = 0; ownHoming = false; loaded = RA; soon = 0; stuck = ownMelee = false; homingRockets = rpgRockets = 0; ammoSets = 0;
+    for (auto& f : fnAt) (void)f; fnAt.clear(); hooked.clear(); before.clear(); L.clear(); texts.clear(); visePrice.clear(); nTicks = 0; own[0] = own[1] = stored[0] = stored[1] = rootOfFlare = false; ammoCount = 0; refuseInner = 0; ownHoming = false; loaded = RA; soon = 0; stuck = ownMelee = false; homingRockets = rpgRockets = 0; ammoSets = 0;
     if (G) VirtualFree(G, 0, MEM_RELEASE);
     G = static_cast<u8*>(VirtualAlloc(nullptr, 184995840, MEM_RESERVE, PAGE_EXECUTE_READWRITE)); C(G);
     const std::vector<u8> undoH = {0x48, 0x83, 0xC4, 0x28, 0x5F, 0x5E};
@@ -193,7 +193,8 @@ static vise_status_t VISE_CALL nat(void*, u64 h, vise_native_ctx_v1* c) {
     case 0x77CCC02E92A2AE4E: r = k == FL || k == CO || k == MO || k == FB || k == HO_ || k == SP; for (auto& m : melee) r = r || k == m.key; break;
     case 0x70CEED7D1368EFE5: r = inner<decltype(&gAmmoOf)>(0x4AB2EC0)(k); break;
     case 0x5C09919CEC2DCB5D: C(c->args[0] == 5 && c->args[1] == 6); r = 77; break;
-    case 0xAAD84E6D43647EEB: C(k == 77 && static_cast<u32>(c->args[1]) == HO_); c->return_count = 2; c->returns[0] = ownHoming ? 3 : 0; c->returns[1] = ownHoming ? 33 : 0; break;
+    case 0xAAD84E6D43647EEB: { const u32 w = static_cast<u32>(c->args[1]); C(k == 77 && (w == HO_ || w == FL || w == CO)); c->return_count = 2; c->returns[0] = c->returns[1] = 0;
+        if (w == HO_) { if (ownHoming) { c->returns[0] = 3; c->returns[1] = 33; } } else { const int i = w == CO; if (own[i] || stored[i]) { c->returns[0] = invGuid[i][0]; c->returns[1] = invGuid[i][1]; } } break; }
     case 0xA9A929595062E985: { const u64* g = reinterpret_cast<const u64*>(c->args[2]); C(c->args[0] == 5 && c->args[1] == 6 && g[0] == 3 && g[1] == 33); r = loaded; } if (soon) { loaded = soon; soon = 0; } break;  // as in the game: the change shows a little later
     case 0xADC7CC1D3363BC6C: { const u32 a = static_cast<u32>(c->args[3]); C(c->args[0] == 5 && c->args[1] == 6 && static_cast<u32>(c->args[2]) == HO_ && (a == RA || a == HA)); if (!stuck) soon = a; ammoSets++; c->return_count = 0; break; }
     case 0x4023EC4D016F5443: { u32* o = reinterpret_cast<u32*>(c->args[1]); o[0] = k; o[1] = 0xA9BF2F76; o[2] = 5; r = 1; break; }
@@ -340,6 +341,11 @@ int main(int argc, char** argv) {
         world(); Plugin p = load(from, to, off ? "[flare_gun]\r\nenabled=0\r\n" : "[coil_shocker]\r\nenabled=0\r\n"); run(4);
         untouched(off ? FL : CO, off ? FA : CA); checkGun(off ? CO : FL); checkLocker(!off); C(source->n == 102 && limit(off ? FA : CA) == (off ? 6 : 12)); own[0] = own[1] = true; run(1);
         C(shopSeesOwned(0, FL) == !off && shopSeesOwned(1, CO) == !!off); drop(p); printf("ok switched off %d\n", off);
+    }
+    {   // put away: the ped does not have it, but it is still in the inventory, so it is not sold a second time
+        world(); Plugin p = load(from, to, nullptr); run(4); C(rootOf(FL) == FL && rootOf(CO) == CO);
+        stored[0] = stored[1] = true; run(1); C(!rootOf(FL) && !rootOf(CO) && shopSeesOwned(0, FL) && shopSeesOwned(1, CO));
+        stored[1] = false; run(1); C(!rootOf(FL) && rootOf(CO) == CO); drop(p); puts("ok stored");
     }
     {   // a changed game price drops only that weapon
         world(); reinterpret_cast<Cur*>(reinterpret_cast<Var*>(cost(FA)->v.ptr)->cur.ptr)->amount = 51; Plugin p = load(from, to, nullptr); run(4);
