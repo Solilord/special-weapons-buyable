@@ -46,11 +46,12 @@
 
 namespace {
 // Releases have a number only. Test builds keep the last release's number and count up: "1.1.0 build 1".
-constexpr const char* kVersion = "1.2.0";
+constexpr const char* kVersion = "1.3.0";
 
 constexpr uint32_t kPistol = 0xA0F6D6A7, kPistolRoot = 0xB4728725, kW10 = 0x241C85A2, kW10Root = 0xD01BFE8C;
 constexpr uint32_t kTemplate = 0x64356159 /* ammo_revolver */, kCostFree = 0x3B79583B, kCostShop = 0xC96FEC6B, kCash = 0x7C407083;
 constexpr uint32_t kGunSet = 0x15812A9B, kLockerSet = 0xE7D23526, kAmmoNode = 0x2F9051DA, kPistolNode = 0xF9E83DE3, kThrownNode = 0x57A3A0FA, kLauncherNode = 0xCDF8ECAA, kLauncherAmmoNode = 0x2BA14635, kMeleeNode = 0x44A9EE34, kLockerMeleeNode = 0x127D5DA2, kGearNode = 0x2C411649, kItemTag = 0xD3B360C4;
+constexpr uint32_t kPistolAmmo = 0x743D4F54, kRifleAmmo = 0x0D05319F, kShotgunAmmo = 0x90083D3B, kSniperAmmo = 0x4C98087B;
 constexpr int kLoadTries = 8;
 constexpr uint32_t kGrenade = 0x2144350E;  // ammo_thrown_grenade, on the thrown page from the start
 constexpr uint32_t kRpg = 0x1FEF3CBD, kRpgAmmo = 0x96A68870;  // the same for the launcher pages
@@ -81,7 +82,8 @@ constexpr uint64_t N_ROOT = 0x2E5B68EBD9A750A6ull, N_VALID = 0x77CCC02E92A2AE4Eu
     N_LABEL = 0x8BA6C1B45C849525ull, N_TEXT_SET = 0x5649534554585354ull, N_PED = 0x6471F11FF69D8A77ull,
     N_HAS = 0x770BD74372134FD0ull, N_AMMO = 0xAA86B93EC62DDFCEull, N_SLOT_MAX = 0x1D895AB517F1AF41ull, N_MAY_HOLD = 0xA88BD51A7A9006D3ull,
     N_INVENTORY = 0x5C09919CEC2DCB5Dull, N_FIND = 0xAAD84E6D43647EEBull, N_LOADED = 0xA9A929595062E985ull, N_LOAD = 0xADC7CC1D3363BC6Cull,
-    N_CLIP = 0x15769D055C723003ull, N_COST_SET = 0x5649534549435354ull /* VISE */;
+    N_CLIP = 0x15769D055C723003ull, N_COST_SET = 0x5649534549435354ull /* VISE */,
+    N_LANGUAGE = 0x397CA033246E825Aull, N_MODEL = 0xF848F103C6D37271ull;
 
 struct Header { uintptr_t ptr; uint16_t count, cap; uint32_t rest; };
 struct Cost { uint32_t key, pad; uint64_t a, b; Header variants; };
@@ -111,6 +113,10 @@ struct Weapon {
     bool stow = lockerNode == kLockerMeleeNode;  // put away like the baton; false: as the game does it
     bool bareRoot = false;                       // `root` is never part of the item itself, so the answers are needed
     uint32_t category = 0;                       // set when this category of the game lacks the slot the shop puts weapons in
+    uint32_t normal = 0;                         // set for ammo without a weapon of its own (`key` is the ammo): what those weapons load otherwise
+    bool stockFree = false;                      // the game has a free cost for the ammo already, of one pack
+    uintptr_t modelDb = 0;
+    bool named = false, ownText = false;         // a name from the .ini; this mod has set the text
     bool stowable = stow, stowLogged = false;
     bool on = true, limitOff = false, textDone = false, ammoOk = false;
     uintptr_t weaponCostDb = 0, rootCostDb = 0, ammoCostDb = 0, limitDb = 0, slotDb = 0;
@@ -154,11 +160,18 @@ Weapon weapons[] = {
     {"Football", "football", 0x300AEA9F, 0, 15, 0, 0, 15, 0, 0, 0, "", false, 0, kGearNode, 0, 0, 0, 0, true},
     {"Mini Football", "mini_football", 0x9BFBEA47, 0, 0, 0, 0, 25, 0, 0, 0, "", false, 0, kGearNode, 0, 0, 0, 0, true},
     {"Volleyball", "volleyball", 0xC35C9BF1, 0, 15, 0, 0, 15, 0, 0, 0, "", false, 0, kGearNode, 0, 0, 0, 0, true},
+    // Non-lethal ammo of the civilian, military and polymer pistols; no shop of the game lists it. The game itself does the
+    // rest: the player switches in the modify menu of the weapon wheel, and normal ammo comes back when it runs out.
+    {"Rubber Pistol Ammo", "rubber_pistol_ammo", 0xC2A7045A, 0xC2A7045A, 0, 36, 100, 0, 50, 36, 100, "Rubber Pistol Ammo", false, 0, kPistolNode, kAmmoNode, 50, 0, 0, false, false, 0, kPistolAmmo},
+    // The same for one weapon each: carbine, pump-action shotgun and country sniper rifle.
+    {"Rubber Rifle Ammo", "rubber_rifle_ammo", 0x30240037, 0x30240037, 0, 32, 300, 0, 30, 32, 300, "Rubber Assault Rifle Ammo", false, 0, kPistolNode, kAmmoNode, 30, 0, 0, false, false, 0, kRifleAmmo},
+    {"Non-Lethal Shotgun Ammo", "soft_shotgun_ammo", 0x3DF292D0, 0x3DF292D0, 0, 22, 100, 0, 10, 22, 100, "Non-Lethal Shotgun Ammo", false, 0, kPistolNode, kAmmoNode, 10, 0, 0, false, false, 0, kShotgunAmmo},
+    {"Non-Lethal Sniper Ammo", "soft_sniper_ammo", 0x8328416B, 0x8328416B, 0, 45, 80, 0, 20, 45, 80, "Non-Lethal Sniper Ammo", false, 0, kPistolNode, kAmmoNode, 20, 0, 0, false, false, 0, kSniperAmmo, true},
 };
 constexpr uint32_t kWeapons = sizeof(weapons) / sizeof(weapons[0]);
 // For the hooks; thrown weapons and those with a root of their own need none.
 Weapon* find(uint32_t key) {
-    for (Weapon& w : weapons) if (w.key == key) return w.on && !w.thrown && (!w.root || w.bareRoot) ? &w : nullptr;
+    for (Weapon& w : weapons) if (w.key == key) return w.on && !w.thrown && !w.normal && (!w.root || w.bareRoot) ? &w : nullptr;
     return nullptr;
 }
 
@@ -449,14 +462,14 @@ bool install() {
         if (s != VISE_OK) { refuse(vise_status_name(s)); return false; }
         // Self test through the game's own native: only the weapon under test may change, and it must change back.
         for (Weapon& w : weapons) {
-            if (!w.on || w.thrown) continue;
+            if (!w.on || w.thrown || w.normal) continue;
             if (!root(w.key, f)) { refuse("self test failed"); return false; }
             if (w.root && f != w.root) leaveOut(w, "its root component is not what this mod knows");
             if (!w.on || (w.root && !w.bareRoot)) continue;
             if (f != w.root) { log(VISE_LOG_INFO, "%s has root component %08X of its own", w.name, f); continue; }
             w.sell = true;
             bool ok = root(w.key, f) && f == w.key && root(kPistol, p) && p == kPistolRoot && root(kW10, t) && t == kW10Root;
-            for (const Weapon& o : weapons) if (&o != &w && o.on && !o.thrown && (!o.root || o.bareRoot)) ok = ok && root(o.key, f) && f != o.key;
+            for (const Weapon& o : weapons) if (&o != &w && o.on && !o.thrown && !o.normal && (!o.root || o.bareRoot)) ok = ok && root(o.key, f) && f != o.key;
             w.sell = false;
             if (!ok || !root(w.key, f) || f != w.root) { refuse("self test failed"); return false; }
         }
@@ -586,8 +599,12 @@ int setCosts(Weapon& w, uint32_t item, uintptr_t& doneDb) {
     }
     const bool found = findRow(h, item, mine, at);
     bool expected = found == (stock != 0);
+    const bool free = forAmmo && w.stockFree;
+    Variant gift{};
+    if (expected && free)
+        expected = found && rd(mine.variants.ptr, gift) && gift.id == kCostFree && gift.pack == w.stockPack && !gift.currencies.count && !gift.unlocks.count;
     if (expected && found)
-        expected = mine.variants.count == 1 && rd(mine.variants.ptr, shop) && shop.id == kCostShop && shop.pack == (forAmmo ? w.stockPack : 1) && shop.currencies.count == 1 &&
+        expected = mine.variants.count == (free ? 2 : 1) && rd(mine.variants.ptr + (free ? sizeof(Variant) : 0), shop) && shop.id == kCostShop && shop.pack == (forAmmo ? w.stockPack : 1) && shop.currencies.count == 1 &&
                    !shop.unlocks.count && rd(shop.currencies.ptr, cur) && cur.id == kCash && cur.amount == stock;
     if (!expected) { leaveOut(w, forAmmo ? "the game's ammo price looks different" : "the game's price looks different"); return -1; }
     if (!found) {
@@ -663,8 +680,10 @@ bool checkAmmo(Weapon& w) {
     if (w.ammoOk || !w.ammo) return true;
     uint64_t r = 0, t = 0;
     uint32_t mine[32]{}, ref[32]{};
-    const uint64_t a[1] = {w.key}, b[3] = {w.ammo, reinterpret_cast<uintptr_t>(mine), 0}, c[3] = {kTemplate, reinterpret_cast<uintptr_t>(ref), 0};
-    if (w.thrown) t = w.ammo;  // the shop's script has these pairs built in
+    const uint64_t a[1] = {w.key}, b[3] = {w.ammo, reinterpret_cast<uintptr_t>(mine), 0};
+    uint64_t c[3] = {kTemplate, reinterpret_cast<uintptr_t>(ref), 0};
+    if (w.normal) c[0] = w.normal;
+    if (w.thrown || w.normal) t = w.ammo;  // thrown: the shop's script has these pairs built in
     else if (!call(N_AMMO_OF, a, 1, &t, 1)) return false;
     if (!call(N_INFO, c, 3, &r, 1) || !(r & 0xff)) return false;  // not loaded yet
     if ((static_cast<uint32_t>(t) != w.ammo && (!w.fires || static_cast<uint32_t>(t) != w.fires)) || !call(N_INFO, b, 3, &r, 1) || !(r & 0xff) || mine[1] != ref[1] || mine[2] != ref[2]) {
@@ -920,9 +939,10 @@ int addToShop() {
     for (Weapon& w : weapons) {
         if (!w.on) continue;
         Shelf &guns = shelfOf(shelves, w.gunNode), &ammo = w.ammo && w.ammoNode ? shelfOf(shelves, w.ammoNode) : guns;
-        if ((!w.thrown && guns.at < 0) || ammo.at < 0) { leaveOut(w, "the shop's page for it looks different"); continue; }
-        if ((!w.thrown && !addSource(db, field, w.key, w.gunNode)) || (w.ammo && w.ammoNode && !addSource(db, field, w.ammo, w.ammoNode))) return 0;  // skips what is there
-        if (!w.thrown) addRow(guns.page, guns.n, w.key, guns.at, false);
+        const bool gun = !w.thrown && !w.normal;
+        if ((gun && guns.at < 0) || ammo.at < 0) { leaveOut(w, "the shop's page for it looks different"); continue; }
+        if ((gun && !addSource(db, field, w.key, w.gunNode)) || (w.ammo && w.ammoNode && !addSource(db, field, w.ammo, w.ammoNode))) return 0;  // skips what is there
+        if (gun) addRow(guns.page, guns.n, w.key, guns.at, false);
         if (w.ammo && w.ammoNode) addRow(ammo.page, ammo.n, w.ammo, ammo.at, true);
     }
     for (const Shelf& f : shelves) if (f.at >= 0 && !savePage(db, f.page, f.n)) return 0;
@@ -930,8 +950,8 @@ int addToShop() {
     for (const Shelf& f : shelves) if (f.at >= 0) log(VISE_LOG_INFO, "gun shop: %s page %u -> %d entries", f.name, f.page.list.count, f.n);
     for (const Weapon& w : weapons) {
         if (!w.on) continue;
-        const bool a = w.thrown || listed(kGunSet, w.key, w.gunNode), b = w.ammo && w.ammoNode ? listed(kGunSet, w.ammo, w.ammoNode) : a;
-        if (w.thrown || !w.ammo || !w.ammoNode) log(b ? VISE_LOG_INFO : VISE_LOG_WARN, "%s: listed=%d", w.name, b ? 1 : 0);
+        const bool a = w.thrown || w.normal || listed(kGunSet, w.key, w.gunNode), b = w.ammo && w.ammoNode ? listed(kGunSet, w.ammo, w.ammoNode) : a;
+        if (w.thrown || w.normal || !w.ammo || !w.ammoNode) log(b ? VISE_LOG_INFO : VISE_LOG_WARN, "%s: listed=%d", w.name, b ? 1 : 0);
         else log(a && b ? VISE_LOG_INFO : VISE_LOG_WARN, "%s: listed weapon=%d ammo=%d", w.name, a ? 1 : 0, b ? 1 : 0);
     }
     return 1;
@@ -967,13 +987,47 @@ void addToLocker() {
     }
 }
 
+// Own texts in the languages of the game, which names them by hash: de, fr, it, es, pt, pl, ru, zh-hant, zh-hans, ko, ja.
+// Any other language gets English.
+constexpr uint32_t kLanguages[] = {0x64CB58DA, 0xAA176149, 0x16E0B732, 0xC15B10C4, 0xBCC4F740, 0x0FFE1DB5, 0xCF079985, 0x1A5A82DA, 0xB45136C5, 0x05EB1317, 0x8CC421EB};
+constexpr uint32_t kSpanishMexico = 0xA39448F0;
+struct OwnName { uint32_t key; const char* in[std::size(kLanguages)]; };
+constexpr OwnName kOwnNames[] = {
+    {0x0208AC5F, {"Golf-Driver", "Driver de golf", "Driver da golf", "Driver de golf", "Driver de golfe", "Driver golfowy", "Драйвер для гольфа", "高爾夫一號木桿", "高尔夫一号木杆", "골프 드라이버", "ゴルフドライバー"}},
+    {0x2B14D923, {"Golf-Eisen", "Fer de golf", "Ferro da golf", "Hierro de golf", "Ferro de golfe", "Żelazo golfowe", "Айрон для гольфа", "高爾夫鐵桿", "高尔夫铁杆", "골프 아이언", "ゴルフアイアン"}},
+    {0x6D3C24F6, {"Golf-Wedge", "Wedge de golf", "Wedge da golf", "Wedge de golf", "Wedge de golfe", "Wedge golfowy", "Ведж для гольфа", "高爾夫挖起桿", "高尔夫挖起杆", "골프 웨지", "ゴルフウェッジ"}},
+    {0x1D1EABBB, {"Golf-Putter", "Putter de golf", "Putter da golf", "Putter de golf", "Putter de golfe", "Putter golfowy", "Паттер для гольфа", "高爾夫推桿", "高尔夫推杆", "골프 퍼터", "ゴルフパター"}},
+    {0x74FBF8D2, {"Minigolfschläger", "Putter de minigolf", "Putter da minigolf", "Putter de minigolf", "Putter de minigolfe", "Putter do minigolfa", "Паттер для мини-гольфа", "迷你高爾夫推桿", "迷你高尔夫推杆", "미니 골프 퍼터", "ミニゴルフパター"}},
+    {0x3DF292D0, {"Nicht-tödliche Schrotflintenmunition", "Cartouches non létales", "Cartucce non letali", "Cartuchos no letales", "Cartuchos não letais", "Śrut obezwładniający", "Травматическая дробь", "非致命霰彈", "非致命霰弹", "비살상 산탄", "非致死性散弾"}},
+    {0x7E2CAA45, {"Benzin", "Essence", "Benzina", "Gasolina", "Gasolina", "Benzyna", "Бензин", "汽油", "汽油", "휘발유", "ガソリン"}},
+};
+std::atomic<int> language{-1};  // place in kLanguages, -1 for English
+uint32_t languageHash = 0;
+
+void readLanguage() {
+    uint64_t r = 0;
+    if (!call(N_LANGUAGE, nullptr, 0, &r, 1) || static_cast<uint32_t>(r) == languageHash) return;
+    languageHash = static_cast<uint32_t>(r);
+    int now = -1;
+    for (size_t i = 0; i < std::size(kLanguages); i++) if (languageHash == kLanguages[i] || (languageHash == kSpanishMexico && kLanguages[i] == 0xC15B10C4)) now = static_cast<int>(i);
+    log(VISE_LOG_INFO, "language %08X", languageHash);
+    if (language.exchange(now) == now) return;
+    for (Weapon& w : weapons) w.textDone = false;
+}
+const char* nameOf(const Weapon& w, uint32_t key) {
+    const int l = language.load();
+    if (l >= 0 && !w.named) for (const OwnName& n : kOwnNames) if (n.key == key) return n.in[l];
+    return w.label;
+}
+
 void setName(Weapon& w) {
     w.textDone = true;
     uint64_t r = 0;
     const uint32_t key = w.ammo ? w.ammo : w.key;
-    const uint64_t a[1] = {key}, b[2] = {key, reinterpret_cast<uintptr_t>(w.label)};
-    if (w.ammo && call(N_LABEL, a, 1, &r, 1) && (r & 0xff)) return;  // the game has a name of its own
+    const uint64_t a[1] = {key}, b[2] = {key, reinterpret_cast<uintptr_t>(nameOf(w, key))};
+    if (w.ammo && !w.ownText && call(N_LABEL, a, 1, &r, 1) && (r & 0xff)) return;  // the game has a name of its own
     const bool ok = call(N_TEXT_SET, b, 2, &r, 1) && static_cast<int32_t>(r) == 1;
+    w.ownText = ok;
     log(ok ? VISE_LOG_INFO : VISE_LOG_WARN, "%s: %s, set own name: %d", w.name, w.ammo ? "no ammo name in the game" : "shares its name in the game", ok ? 1 : 0);
 }
 
@@ -1028,6 +1082,11 @@ bool inInventory(const uint64_t* ped, uint32_t key) {
     return call(N_FIND, f, 2, guid, 2) && (guid[0] || guid[1]);
 }
 
+int roundsOf(const uint64_t* ped, uint32_t ammo) {
+    const uint64_t a[3] = {ped[0], ped[1], ammo};
+    uint64_t r = 0;
+    return call(N_AMMO, a, 3, &r, 1) ? static_cast<int32_t>(r) : 0;
+}
 void watchPlayer() {
     uint64_t ped[2]{}, r = 0;
     if (!call(N_PED, nullptr, 0, ped, 2) || (!ped[0] && !ped[1])) {
@@ -1040,6 +1099,12 @@ void watchPlayer() {
     for (Weapon& w : weapons) {
         if (!w.on) continue;
         if (other) w.owned = w.lastAmmo = -1;
+        if (w.normal) {
+            const int n = roundsOf(ped, w.ammo);
+            if (w.lastAmmo >= 0 && n > w.lastAmmo) log(VISE_LOG_INFO, "%s: %d -> %d", w.name, w.lastAmmo, n);
+            w.lastAmmo = n;
+            continue;
+        }
         const uint64_t h[5] = {ped[0], ped[1], w.key, 0, 0}, m[3] = {ped[0], ped[1], w.ammo}, c[3] = {ped[0], ped[1], w.key};
         if (!call(N_HAS, h, 5, &r, 1)) { w.sell = false; continue; }
         const int now = (r & 0xff) ? 1 : 0;
@@ -1108,16 +1173,38 @@ void makeStowable(Weapon& w) {
     w.stowLogged = true;
 }
 
+// The shop shows ammo as a 3D model and a picture, both named in the item's record. Where the game has none, or one that does
+// not exist, the ammo borrows from another kind: a box of pistol rounds for the cartridges, of shotgun shells for the flares.
+// The sniper ammo gets the picture of the normal one, but the box of the other non-lethal rifle ammo.
+void giveModel(Weapon& w) {
+    uintptr_t db = 0;
+    uint64_t model = 0, other = 0, r = 0;
+    uint32_t pic = 0, otherPic = 0;
+    const uint32_t lender = w.ammo == 0x7EE6CAA1 ? kPistolAmmo : w.ammo == 0x171F0CF9 ? kShotgunAmmo : w.normal;
+    if (!lender || !rd(base + kItemDb, db) || !db || db == w.modelDb) return;
+    const uintptr_t mine = itemDef(db, w.ammo), from = itemDef(db, lender);
+    if (!mine || !rd(mine + 0x20, model) || !rd(mine + 0x28, pic)) return;
+    if (model && !call(N_MODEL, &model, 1, &r, 1)) return;
+    const bool there = model && (r & 0xff);
+    w.modelDb = db;
+    if ((there && w.ammo != 0x171F0CF9) || !from || !rd(from + 0x20, other) || !rd(from + 0x28, otherPic) || !other) return;
+    uint64_t box = 0;
+    if (const uintptr_t soft = w.ammo == 0x8328416B ? itemDef(db, 0x30240037) : 0; soft && rd(soft + 0x20, box) && box && call(N_MODEL, &box, 1, &r, 1) && (r & 0xff)) other = box;
+    if (!wr(mine + 0x20, other) || (!pic && otherPic && !wr(mine + 0x28, otherPic))) return;
+    log(VISE_LOG_INFO, "%s: ammo borrows the model of %08X%s (own model: %s)", w.name, box && other == box ? 0x30240037 : lender, pic ? "" : " and its picture", !model ? "none" : there ? "exists" : "missing");
+}
 // true when the weapon can be listed or is left out; false means later
 bool prepare(Weapon& w) {
     if (!w.on) return true;
-    if (!yes(N_VALID, w.key) || !checkAmmo(w) || !checkSlot(w)) return !w.on;
+    if ((!w.normal && !yes(N_VALID, w.key)) || !checkAmmo(w) || !checkSlot(w)) return !w.on;
     raiseLimit(w);
+    giveModel(w);
     makeStowable(w);
     const uintptr_t before = w.ammoCostDb;
-    if (setCosts(w, w.key, w.weaponCostDb) != 1 || (w.root && setCosts(w, w.root, w.rootCostDb) != 1) ||
+    if ((!w.normal && setCosts(w, w.key, w.weaponCostDb) != 1) || (w.root && setCosts(w, w.root, w.rootCostDb) != 1) ||
         (w.ammo && (w.thrown ? setThrownCost(w) : setCosts(w, w.ammo, w.ammoCostDb)) != 1)) return !w.on;
     if (w.ammoCostDb != before && w.thrown) log(VISE_LOG_INFO, "%s: $%u each", w.name, w.ammoPrice);
+    else if (w.ammoCostDb != before && w.normal) log(VISE_LOG_INFO, "%s: %u for $%u", w.name, w.pack, w.ammoPrice);
     else if (w.ammoCostDb != before) log(VISE_LOG_INFO, "%s: $%u, ammo %u for $%u", w.name, w.price, w.pack, w.ammoPrice);
     if (w.label[0] && !w.textDone) setName(w);
     int gun = unlock(w.key);
@@ -1165,6 +1252,7 @@ void work() {
         }
         if (!game) return;
     }
+    readLanguage();
     // Hooks first: without them the shop would only show the weapons as sold out.
     if (!hooksReady && !(hooksReady = install())) return;
     bool ready = true, any = false;
@@ -1272,7 +1360,7 @@ void readIni() {
             w.price = w.ammoPrice;
         }
         else {
-            number("price", 1, 10000000, w.price);
+            if (!w.normal) number("price", 1, 10000000, w.price);
             if (w.stowable) {
                 uint32_t stow = 1;
                 number("stowable", 0, 1, stow);
@@ -1286,7 +1374,10 @@ void readIni() {
         }
         if (w.ammo) number("ammo_max", w.stockMax, 999, w.maxAmmo);
         char name[sizeof(w.label)]{};
-        if (GetPrivateProfileStringA(w.section, w.ammo ? "ammo_name" : "name", "", name, sizeof(name), path)) std::memcpy(w.label, name, sizeof(name));
+        if (GetPrivateProfileStringA(w.section, w.ammo ? "ammo_name" : "name", "", name, sizeof(name), path) && std::strcmp(name, w.label)) {
+            std::memcpy(w.label, name, sizeof(name));
+            w.named = true;
+        }
     }
 }
 }  // namespace
@@ -1318,6 +1409,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     for (const Weapon& w : weapons)
         if (w.on && w.thrown) log(VISE_LOG_INFO, "%s: $%u each, up to %u", w.name, w.ammoPrice, w.maxAmmo);
         else if (w.on && !w.ammo) log(VISE_LOG_INFO, "%s: $%u", w.name, w.price);
+        else if (w.on && w.normal) log(VISE_LOG_INFO, "%s: %u for $%u, up to %u", w.name, w.pack, w.ammoPrice, w.maxAmmo);
         else if (w.on) log(VISE_LOG_INFO, "%s: $%u, ammo %u for $%u, carry limit %u", w.name, w.price, w.pack, w.ammoPrice, w.maxAmmo);
         else log(VISE_LOG_INFO, "%s: switched off in the .ini", w.name);
     watchLoader();

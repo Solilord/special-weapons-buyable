@@ -4,7 +4,7 @@
 
 **Buy GTA VI's special weapons natively in the game's own gun shop menu, like any other weapon.** No trainer and no extra mod menu.
 
-These weapons are already in the game, but the shops do not offer them. This mod adds them to the original shop menu in offline story mode. The game itself handles the purchase, the money and the inventory.
+These weapons are already in the game, but the shops do not offer them. This mod adds them to the original shop menu in offline story mode, **together with four kinds of [non-lethal ammo](#non-lethal-ammo-new)**. The game itself handles the purchase, the money and the inventory.
 
 <p align="center"><img src="docs/images/thumbnail.jpg" alt="Special weapons buyable in the gun shop, for example the Coil Shocker for $450 and the Flare Gun for $375" width="440"></p>
 
@@ -28,24 +28,50 @@ These weapons are already in the game, but the shops do not offer them. This mod
 | Aluminum Bat | $25 | | |
 | Machete | $50 | | |
 | Pool Cue | $50 | | |
-| Golf Driver, Iron, Wedge and Putter **(new)** | $150 each | | |
-| Mini Golf Putter **(new)** | $50 | | |
-| Tennis Racket **(new)** | $15 | | |
-| Gas Can **(new)** | $25 | a third of a can for $5 | one full can |
-| Wheee Disc **(new)** | $25 | | |
-| Basketball **(new)** | $20 | | |
-| Football **(new)** | $15 | | |
-| Mini Football **(new)** | $25 | | |
-| Volleyball **(new)** | $15 | | |
+| Golf Driver, Iron, Wedge and Putter | $150 each | | |
+| Mini Golf Putter | $50 | | |
+| Tennis Racket | $15 | | |
+| Gas Can | $25 | a third of a can for $5 | one full can |
+| Wheee Disc | $25 | | |
+| Basketball | $20 | | |
+| Football | $15 | | |
+| Mini Football | $25 | | |
+| Volleyball | $15 | | |
 
 Carry limits include the magazine. All prices and limits can be changed, see [Settings](#-settings).
 
-**Planned next:** non-lethal ammo, starting with rubber rounds for the pistol. Not tested yet, so there is no date.
+## Non-lethal ammo (new)
+
+**Take enemies down without killing them.** The game contains non-lethal ammo, but its shops do not sell it. This mod does, and you switch with the game's own function in the weapon wheel.
+
+| Ammo | Works only in | Price | You can carry |
+|---|---|---|---|
+| **Rubber Pistol Ammo** | Scorpio Nipper .38, Girardi ES9, Klose K17, Klose K17 MCD | 50 rounds for $36 | 100 |
+| **Rubber Assault Rifle Ammo** | Duke 556 | 30 rounds for $32 | 300 |
+| **Non-Lethal Shotgun Ammo** | Fortune & Son Moreland 850, Fortune & Son Gorse 425 | 10 shells for $22 | 100 |
+| **Sniper Rifle Non-Lethal Ammo** | Fortune & Son Laird 350 | 20 rounds for $45 | 80 |
+
+### How to switch
+
+1. Buy the ammo on the ammo page of the gun shop. You need one of the weapons listed for it.
+2. Open the weapon wheel and select that weapon.
+3. **Hold X (PlayStation), A (Xbox) or Shift (keyboard)** to open the modify menu of the weapon.
+4. **Press the same button** to switch between non-lethal and lethal ammo.
+
+### Good to know
+
+- **Blue ammo counter = non-lethal, white = lethal.** This applies to the weapon wheel and the counter at the top right. In the weapon wheel at the trunk of a car the counter stays white
+- Enemies are knocked out instead of killed
+- When the non-lethal ammo runs out, the weapon goes back to normal ammo on its own
+- Other weapons cannot load this ammo and do not offer the switch. The weapon names above come from the game's data; not every single one was tried
+- The switch is the game's own, the mod adds no button of its own. It works with a controller and with the keyboard, both tested
 
 ## <img src="docs/icons/features.svg" alt="" width="22"> Features
 
 - **Native purchase:** uses the game's own shop menu, with weapon picture, stats and price
 - Every weapon on the shop page where it belongs: pistols, launchers, grenades, melee or gear
+- **Non-lethal ammo** for pistols, assault rifle, shotgun and sniper rifle, switched in the weapon wheel, see [above](#non-lethal-ammo-new)
+- Names that come from this mod follow the language of the game
 - Ammo in the shop. A new Coil Shocker or Flare Gun comes with some ammo
 - Higher carry limits for the Coil Shocker and the Flare Gun that survive a full restart of the game
 - All weapons in the weapon locker, except the gas can, the disc and the balls: the locker has no page for those
@@ -134,17 +160,17 @@ Open `special-weapons-buyable.ini` with a text editor and restart the game after
 |---|---|---|
 | `enabled` | all weapons | 1 = sold in the gun shop, 0 = off |
 | `price` | all weapons | price of the weapon, for Molotov and Flash Grenade the price per piece |
-| `ammo_pack` | Coil Shocker, Flare Gun, Homing Launcher, Speargun, Gas Can | rounds per pack, from 1 up to the game's own carry limit |
-| `ammo_price` | the same five | price per pack. For the Gas Can 1000 is a full can |
-| `ammo_max` | Coil Shocker, Flare Gun, Homing Launcher, Speargun, Molotov, Flash Grenade | most you can carry, from the game's own limit up to 999 |
-| `ammo_name` | all with ammo | name in the shop, used only if the game has none |
+| `ammo_pack` | Coil Shocker, Flare Gun, Homing Launcher, Speargun, Gas Can, non-lethal ammo | rounds per pack, from 1 up to the game's own carry limit |
+| `ammo_price` | the same | price per pack. For the Gas Can 1000 is a full can |
+| `ammo_max` | Coil Shocker, Flare Gun, Homing Launcher, Speargun, Molotov, Flash Grenade, non-lethal ammo | most you can carry, from the game's own limit up to 999 |
+| `ammo_name` | all with ammo | name in the shop, used only if the game has none. Empty = own name in the language of the game |
 | `stowable` | melee weapons, golf clubs, Tennis Racket, Gas Can, Wheee Disc, balls | 1 = put away like a knife, 0 = dropped as the game does it |
-| `name` | golf clubs | name in the shop, the game calls them all the same |
+| `name` | golf clubs | name in the shop, the game calls them all the same. Empty = own name in the language of the game |
 | `carry` | section `[melee]` | how many melee weapons you can carry, 1 to 10. 1 = as in the game, also in the weapon locker |
 
-The sections are `[coil_shocker]`, `[flare_gun]`, `[molotov]`, `[flash_grenade]`, `[homing_launcher]`, `[speargun]`, `[melee]`, `[baseball_bat]`, `[aluminum_bat]`, `[machete]`, `[pool_cue]`, `[driver]`, `[iron]`, `[wedge]`, `[putter]`, `[mini_putter]`, `[tennis_racket]`, `[gas_can]`, `[wheee_disc]`, `[basketball]`, `[football]`, `[mini_football]` and `[volleyball]`. The defaults are in the file.
+The sections are `[coil_shocker]`, `[flare_gun]`, `[molotov]`, `[flash_grenade]`, `[homing_launcher]`, `[speargun]`, `[melee]`, `[baseball_bat]`, `[aluminum_bat]`, `[machete]`, `[pool_cue]`, `[driver]`, `[iron]`, `[wedge]`, `[putter]`, `[mini_putter]`, `[tennis_racket]`, `[gas_can]`, `[wheee_disc]`, `[basketball]`, `[football]`, `[mini_football]`, `[volleyball]`, `[rubber_pistol_ammo]`, `[rubber_rifle_ammo]`, `[soft_shotgun_ammo]` and `[soft_sniper_ammo]`. The defaults are in the file.
 
-**Updating from an older version:** your old `.ini` still works, missing sections use the defaults. To change the new weapons, take the new file and enter your own values again.
+**Updating from an older version:** your old `.ini` still works, missing sections use the defaults. To change the new ammo, take the new file and enter your own values again.
 
 ## <img src="docs/icons/limits.svg" alt="" width="22"> Known limits
 
@@ -152,6 +178,8 @@ The sections are `[coil_shocker]`, `[flare_gun]`, `[molotov]`, `[flash_grenade]`
 - **Homing Launcher:** the game has no name of its own for it, so the shop may show it with the name of the normal RPG. You can tell it by the price. Refill it at the launcher itself, homing rockets are not on the ammo page. On foot it picks its targets on its own and you cannot switch between them; that is how the game does it.
 - **Speargun:** the game treats it as diving gear and can take it away, for example when you get into a vehicle in the diving suit.
 - **Golf clubs:** you can place and hit a ball only once. The cause is not known.
+- **3D model in the shop:** the shop shows only the picture of the Coil Shocker, because the weapon is missing from the game's list of shop models. The Speargun, Machete, Pool Cue, golf clubs and Tennis Racket are missing there too, so expect the same.
+- Some ammo borrows the box of another kind, so the print on the box may not match.
 - Most gun shops of the game do not sell RPG, grenade launchers, machine guns and their ammo. That is not caused by this mod.
 - Not every gun shop has been tested.
 - A short stutter can occur while the game loads.
@@ -171,6 +199,40 @@ Please use the [problem report form](https://github.com/Solilord/special-weapons
 Run `build.cmd` with Visual Studio 2022 (C++ x64 tools). The result is in `build\`. `build.cmd test` also builds and runs the offline tests against a simulated game memory; they do not need the game.
 
 ## Changelog
+
+### 1.3.0
+
+**Non-lethal ammo.** Take enemies down without killing them, with ammo from the gun shop and the game's own switch in the weapon wheel.
+
+**New in the gun shop: four kinds of non-lethal ammo**
+
+| Ammo | Works only in | Price | You can carry |
+|---|---|---|---|
+| **Rubber Pistol Ammo** | Scorpio Nipper .38, Girardi ES9, Klose K17, Klose K17 MCD | 50 rounds for $36 | 100 |
+| **Rubber Assault Rifle Ammo** | Duke 556 | 30 rounds for $32 | 300 |
+| **Non-Lethal Shotgun Ammo** | Fortune & Son Moreland 850, Fortune & Son Gorse 425 | 10 shells for $22 | 100 |
+| **Sniper Rifle Non-Lethal Ammo** | Fortune & Son Laird 350 | 20 rounds for $45 | 80 |
+
+**How to switch**
+
+1. Buy the ammo on the ammo page of the gun shop. You need one of the weapons listed for it.
+2. Open the weapon wheel and select that weapon.
+3. **Hold X (PlayStation), A (Xbox) or Shift (keyboard)** to open the modify menu of the weapon.
+4. **Press the same button** to switch between non-lethal and lethal ammo.
+
+**Good to know**
+
+- **Blue ammo counter = non-lethal, white = lethal.** This applies to the weapon wheel and the counter at the top right. In the weapon wheel at the trunk of a car the counter stays white
+- Enemies are knocked out instead of killed
+- When the non-lethal ammo runs out, the weapon goes back to normal ammo on its own
+- Other weapons cannot load this ammo and do not offer the switch. The weapon names above come from the game's data; not every single one was tried
+- The switch is the game's own, the mod adds no button of its own. It works with a controller and with the keyboard, both tested
+
+**Also**
+
+- Names that come from this mod now follow the language of the game, for example those of the golf clubs. A name you set yourself in the `.ini` still wins
+- Coil Shocker and Flare Gun ammo now show a 3D model in the shop. They borrow it from pistol and shotgun ammo
+- Each kind of ammo has its own section in the settings and can be switched off. An old `.ini` still works, missing sections use the defaults
 
 ### 1.2.0
 

@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.3.0
+
+**Non-lethal ammo.** Take enemies down without killing them, with ammo from the gun shop and the game's own switch in the weapon wheel.
+
+**New in the gun shop: four kinds of non-lethal ammo**
+
+| Ammo | Works only in | Price | You can carry |
+|---|---|---|---|
+| **Rubber Pistol Ammo** | Scorpio Nipper .38, Girardi ES9, Klose K17, Klose K17 MCD | 50 rounds for $36 | 100 |
+| **Rubber Assault Rifle Ammo** | Duke 556 | 30 rounds for $32 | 300 |
+| **Non-Lethal Shotgun Ammo** | Fortune & Son Moreland 850, Fortune & Son Gorse 425 | 10 shells for $22 | 100 |
+| **Sniper Rifle Non-Lethal Ammo** | Fortune & Son Laird 350 | 20 rounds for $45 | 80 |
+
+**How to switch**
+
+1. Buy the ammo on the ammo page of the gun shop. You need one of the weapons listed for it.
+2. Open the weapon wheel and select that weapon.
+3. **Hold X (PlayStation), A (Xbox) or Shift (keyboard)** to open the modify menu of the weapon.
+4. **Press the same button** to switch between non-lethal and lethal ammo.
+
+**Good to know**
+
+- **Blue ammo counter = non-lethal, white = lethal.** This applies to the weapon wheel and the counter at the top right. In the weapon wheel at the trunk of a car the counter stays white
+- Enemies are knocked out instead of killed
+- When the non-lethal ammo runs out, the weapon goes back to normal ammo on its own
+- Other weapons cannot load this ammo and do not offer the switch. The weapon names above come from the game's data; not every single one was tried
+- The switch is the game's own, the mod adds no button of its own. It works with a controller and with the keyboard, both tested
+
+**Also**
+
+- Names that come from this mod now follow the language of the game, for example those of the golf clubs. A name you set yourself in the `.ini` still wins
+- Coil Shocker and Flare Gun ammo now show a 3D model in the shop. They borrow it from pistol and shotgun ammo
+- Each kind of ammo has its own section in the settings and can be switched off. An old `.ini` still works, missing sections use the defaults
+
 ## 1.2.0
 
 Twelve more weapons, and a fix for melee weapons lost after a restart.

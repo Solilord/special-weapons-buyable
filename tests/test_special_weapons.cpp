@@ -28,6 +28,13 @@ struct Toy { u32 key, root, stock, price, node, kind; }; constexpr Toy toys[] = 
     {0xA2FB1CAE, 0, 25, 25, NG, HELD}, {0x48281305, 0, 25, 25, NG, SPORTS}, {0x665A20B5, 0x17B61137, 20, 20, NG, SPORTS}, {0x300AEA9F, 0, 15, 15, NG, SPORTS}, {0x9BFBEA47, 0, 0, 25, NG, SPORTS}, {0xC35C9BF1, 0, 15, 15, NG, SPORTS}};
 constexpr int TOYS = sizeof(toys) / sizeof(toys[0]); static bool ownToy[TOYS], storedToy[TOYS];
 static int toyOf(u32 k) { for (int i = 0; i < TOYS; i++) if (toys[i].key == k) return i; return -1; }
+// Rubber rounds: a second ammo type three pistols take. The game itself loads them, in the wheel's modify menu.
+constexpr u32 PA = 0x743D4F54, RUB = 0xC2A7045A, RIFLE = 0x30240037, SHELL = 0x3DF292D0, SNIPE = 0x8328416B;
+struct Soft { u32 ammo, normal, pack, price; int max; const char* section; }; constexpr Soft softs[] = {{RUB, PA, 50, 36, 100, "rubber_pistol_ammo"}, {RIFLE, 0x0D05319F, 30, 32, 300, "rubber_rifle_ammo"}, {SHELL, 0x90083D3B, 10, 22, 100, "soft_shotgun_ammo"}, {SNIPE, 0x4C98087B, 20, 45, 80, "soft_sniper_ammo"}};
+static bool isSoft(u32 a) { for (auto& s : softs) if (s.ammo == a) return true; return false; }
+static bool isNormal(u32 a) { for (auto& s : softs) if (s.normal == a) return true; return false; }
+static u32 language = 0x742DDC13;  // en-us, also after the test for languages
+static u32 inHand, pistolLoad, pistolSoon; static int32_t rubber, pistolRounds; static int pistolSets;
 struct H { u64 ptr; u16 n, cap; u32 rest; };
 struct Cur { u32 id, amount; };
 struct Var { u32 id, pack, kind, pad; H cur, unl; };
@@ -150,6 +157,7 @@ static int cutFlare, cutCoil;
 static bool gMount(u8* loader, u64* res) { *reinterpret_cast<u64*>(loader + 0xC50) = *res; if (loader == G + 0xABB6950) { cutFlare = limit(FA); cutCoil = limit(CA); slotsEarly = canSlots().size(); } return true; }
 static void world() {
     for (auto& f : fnAt) (void)f; fnAt.clear(); hooked.clear(); before.clear(); L.clear(); texts.clear(); visePrice.clear(); nTicks = 0; own[0] = own[1] = stored[0] = stored[1] = rootOfFlare = false; ammoCount = 0; refuseInner = 0; ownHoming = false; loaded = RA; soon = 0; stuck = ownMelee = false; homingRockets = rpgRockets = 0; ammoSets = 0; for (bool& b : ownToy) b = false; for (bool& b : storedToy) b = false;
+    inHand = pistolLoad = pistolSoon = 0; rubber = pistolRounds = pistolSets = 0;
     if (G) VirtualFree(G, 0, MEM_RELEASE);
     G = static_cast<u8*>(VirtualAlloc(nullptr, 184995840, MEM_RESERVE, PAGE_EXECUTE_READWRITE)); C(G);
     const std::vector<u8> undoH = {0x48, 0x83, 0xC4, 0x28, 0x5F, 0x5E};
@@ -175,19 +183,19 @@ static void world() {
     u8* a = static_cast<u8*>(commit(0x4D9C140, 64)); const u8 ah[] = {0x48, 0x89, 0xC8, 0x48, 0x89, 0xD1, 0x48, 0x89, 0xC2, 0xE9, 0, 0, 0, 0, 0x48, 0x87, 0xCA, 0x48, 0xB8}; memcpy(a, ah, sizeof(ah));
     const u64 ga = reinterpret_cast<u64>(&gameAlloc); memcpy(a + sizeof(ah), &ga, 8); a[sizeof(ah) + 8] = 0xFF; a[sizeof(ah) + 9] = 0xE0;
 
-    std::vector<Cost> c = {mk(RV, 50, 32, true), mk(FA, 1, 50, false), mk(FL, 1, 375, false), mk(MA, 1, 75, true), mk(FBA, 1, 30, true), mk(GR, 1, 140, true), mk(MO, 1, 75, false), mk(FB, 1, 150, false), mk(HO_, 1, 25, false), mk(HR, 1, 25, false), mk(HA, 5, 25, false), mk(SP, 1, 150, false), mk(SR, 1, 150, false), mk(SA, 5, 15, false), mk(RA, 1, 200, false), mk(PI, 1, 300, false), mk(0x90000000, 1, 5, false)};
+    std::vector<Cost> c = {mk(RV, 50, 32, true), mk(FA, 1, 50, false), mk(FL, 1, 375, false), mk(MA, 1, 75, true), mk(FBA, 1, 30, true), mk(GR, 1, 140, true), mk(MO, 1, 75, false), mk(FB, 1, 150, false), mk(HO_, 1, 25, false), mk(HR, 1, 25, false), mk(HA, 5, 25, false), mk(SP, 1, 150, false), mk(SR, 1, 150, false), mk(SA, 5, 15, false), mk(RA, 1, 200, false), mk(PI, 1, 300, false), mk(RUB, 50, 36, false), mk(RIFLE, 30, 32, false), mk(SHELL, 10, 22, false), mk(SNIPE, 20, 45, true), mk(PA, 50, 24, true), mk(0x90000000, 1, 5, false)};
     for (auto& m : melee) { c.push_back(mk(m.key, 1, m.price, false)); c.push_back(mk(m.root, 1, m.price, false)); }
     for (auto& m : toys) for (u32 k : {m.key, m.root}) if (k && m.stock) c.push_back(mk(k, 1, m.stock, false));
     std::sort(c.begin(), c.end(), [](const Cost& x, const Cost& y) { return x.key < y.key; });
     Cost* cp = arr<Cost>(c.size()); std::copy(c.begin(), c.end(), cp); u8* cdb = arr<u8>(256); *reinterpret_cast<H*>(cdb + 0x30) = {reinterpret_cast<u64>(cp), static_cast<u16>(c.size()), static_cast<u16>(c.size()), 0}; at<u64>(0xABB9AA8) = reinterpret_cast<u64>(cdb);
-    u8* idb = arr<u8>(256); u8* rows = arr<u8>(10 * 0x68); std::vector<std::pair<u32, int>> items{{FA, 6}, {MA, 5}, {RV, 60}, {HA, 5}, {SA, 10}, {FUEL, 1000}, {CA, 12}, {FBA, 5}, {HOLDER, 1}, {CAN, 1}}; std::sort(items.begin(), items.end());
-    for (int i = 0; i < 10; i++) { u8* r = rows + i * 0x68; *reinterpret_cast<u32*>(r) = items[i].first; *reinterpret_cast<u32*>(r + 16) = items[i].first; Lim* l = arr<Lim>(2); l[0] = {0, 0xD7E2D44A, 0}; l[1] = {items[i].second, 0xB0117842, 0}; *reinterpret_cast<H*>(r + 0x48) = {reinterpret_cast<u64>(l), 2, 2, 0}; }
-    *reinterpret_cast<H*>(idb + 0x58) = {reinterpret_cast<u64>(rows), 10, 10, 0}; at<u64>(0xABB75A0) = reinterpret_cast<u64>(idb);
+    u8* idb = arr<u8>(256); u8* rows = arr<u8>(18 * 0x68); std::vector<std::pair<u32, int>> items{{FA, 6}, {MA, 5}, {RV, 60}, {HA, 5}, {SA, 10}, {FUEL, 1000}, {CA, 12}, {FBA, 5}, {HOLDER, 1}, {CAN, 1}, {RUB, 100}, {RIFLE, 300}, {SHELL, 100}, {SNIPE, 80}, {0x4C98087B, 80}, {0x90083D3B, 100}, {0x0D05319F, 300}, {PA, 100}}; std::sort(items.begin(), items.end());
+    for (int i = 0; i < 18; i++) { u8* r = rows + i * 0x68; *reinterpret_cast<u32*>(r) = items[i].first; *reinterpret_cast<u32*>(r + 16) = items[i].first; Lim* l = arr<Lim>(2); l[0] = {0, 0xD7E2D44A, 0}; l[1] = {items[i].second, 0xB0117842, 0}; *reinterpret_cast<H*>(r + 0x48) = {reinterpret_cast<u64>(l), 2, 2, 0}; }
+    *reinterpret_cast<H*>(idb + 0x58) = {reinterpret_cast<u64>(rows), 18, 18, 0}; at<u64>(0xABB75A0) = reinterpret_cast<u64>(idb);
     {   // the can's category as in the game: no weapon slot
         u8* cat = arr<u8>(0x38); u32* sl = arr<u32>(3); sl[0] = 0x1D2757A5; sl[1] = 0x2AE8F328; sl[2] = 0xB0D77466; *reinterpret_cast<u32*>(cat) = CANCAT; *reinterpret_cast<H*>(cat + 0x28) = {reinterpret_cast<u64>(sl), 3, 3, 0};
         *reinterpret_cast<u64*>(defOf(CAN)) = reinterpret_cast<u64>(cat); *reinterpret_cast<u32*>(defOf(CAN) + 0xC) = CANCAT;
     }
-    struct R { u32 k, p; u64 v; }; R* ur = arr<R>(64); std::vector<u32> locks{FUEL, FL, FA, CO, CA, PI, RV, MA, FBA, MO, FB, HO_, HR, HA, SP, SR, SA, RA, melee[0].key, melee[0].root, melee[1].key, melee[1].root, melee[2].key, melee[2].root, melee[3].key, melee[3].root}; for (auto& m : toys) { locks.push_back(m.key); if (m.root) locks.push_back(m.root); } for (u32 k : locks) { if (k == noUnlock) continue; u32 i = k & 63; while (ur[i].k) i = (i + 1) & 63; u8* b = arr<u8>(8); *b = k == PI || k == RV ? 0x0E : 0x00; ur[i] = {k, 0, reinterpret_cast<u64>(b)}; }
+    struct R { u32 k, p; u64 v; }; R* ur = arr<R>(64); std::vector<u32> locks{RUB, RIFLE, SHELL, SNIPE, FUEL, FL, FA, CO, CA, PI, RV, MA, FBA, MO, FB, HO_, HR, HA, SP, SR, SA, RA, melee[0].key, melee[0].root, melee[1].key, melee[1].root, melee[2].key, melee[2].root, melee[3].key, melee[3].root}; for (auto& m : toys) { locks.push_back(m.key); if (m.root) locks.push_back(m.root); } for (u32 k : locks) { if (k == noUnlock) continue; u32 i = k & 63; while (ur[i].k) i = (i + 1) & 63; u8* b = arr<u8>(8); *b = k == PI || k == RV ? 0x0E : 0x00; ur[i] = {k, 0, reinterpret_cast<u64>(b)}; }
     u8* udb = arr<u8>(32); *reinterpret_cast<u32*>(udb) = 64; *reinterpret_cast<u32*>(udb + 4) = 6; *reinterpret_cast<u64*>(udb + 8) = reinterpret_cast<u64>(ur); at<u64>(0xA922F90) = reinterpret_cast<u64>(udb);
     menuDb();
 }
@@ -219,9 +227,13 @@ static vise_status_t VISE_CALL nat(void*, u64 h, vise_native_ctx_v1* c) {
     case 0x5C09919CEC2DCB5D: C(c->args[0] == 5 && c->args[1] == 6); r = 77; break;
     case 0xAAD84E6D43647EEB: { const u32 w = static_cast<u32>(c->args[1]); if (const int t = toyOf(w); t >= 0) { C(k == 77); c->return_count = 2; const bool in = ownToy[t] || storedToy[t]; c->returns[0] = in ? 100 + t : 0; c->returns[1] = in ? 7 : 0; break; } C(k == 77 && (w == HO_ || w == FL || w == CO)); c->return_count = 2; c->returns[0] = c->returns[1] = 0;
         if (w == HO_) { if (ownHoming) { c->returns[0] = 3; c->returns[1] = 33; } } else { const int i = w == CO; if (own[i] || stored[i]) { c->returns[0] = invGuid[i][0]; c->returns[1] = invGuid[i][1]; } } break; }
-    case 0xA9A929595062E985: { const u64* g = reinterpret_cast<const u64*>(c->args[2]); C(c->args[0] == 5 && c->args[1] == 6 && g[0] == 3 && g[1] == 33); r = loaded; } if (soon) { loaded = soon; soon = 0; } break;  // as in the game: the change shows a little later
-    case 0xADC7CC1D3363BC6C: { const u32 a = static_cast<u32>(c->args[3]); C(c->args[0] == 5 && c->args[1] == 6 && static_cast<u32>(c->args[2]) == HO_ && (a == RA || a == HA)); if (!stuck) soon = a; ammoSets++; c->return_count = 0; break; }
-    case 0x4023EC4D016F5443: { u32* o = reinterpret_cast<u32*>(c->args[1]); o[0] = k; o[1] = k == HOLDER ? HOLDERCAT : 0xA9BF2F76; o[2] = 5; r = 1; break; }
+    case 0xA9A929595062E985: { const u64* g = reinterpret_cast<const u64*>(c->args[2]); if (g[0] == 4) { C(g[1] == 44); r = pistolLoad; if (pistolSoon) { pistolLoad = pistolSoon; pistolSoon = 0; } break; } C(c->args[0] == 5 && c->args[1] == 6 && g[0] == 3 && g[1] == 33); r = loaded; } if (soon) { loaded = soon; soon = 0; } break;  // as in the game: the change shows a little later
+    case 0xA71ADD9A96D61DDE: { C(c->args[0] == 5 && c->args[1] == 6); u64* g = reinterpret_cast<u64*>(c->args[2]); r = inHand != 0; if (r) { g[0] = 4; g[1] = 44; } break; }
+    case 0x465FE2ABC5781BB4: C(c->args[0] == 5 && c->args[1] == 6); r = inHand != 0; *reinterpret_cast<u32*>(c->args[2]) = inHand; break;
+    case 0xF848F103C6D37271: r = c->args[0] != 0x602968F15A5B5D28 && c->args[0] != 0xBAD; break;  // the flares' own model is not in the game
+    case 0x397CA033246E825A: r = language; break;
+    case 0xADC7CC1D3363BC6C: { const u32 a = static_cast<u32>(c->args[3]); if (inHand && static_cast<u32>(c->args[2]) == inHand) { C(isNormal(a)); pistolSets++; pistolSoon = a; c->return_count = 0; break; } C(c->args[0] == 5 && c->args[1] == 6 && static_cast<u32>(c->args[2]) == HO_ && (a == RA || a == HA)); if (!stuck) soon = a; ammoSets++; c->return_count = 0; break; }
+    case 0x4023EC4D016F5443: { u32* o = reinterpret_cast<u32*>(c->args[1]); o[0] = k; o[1] = k == HOLDER ? HOLDERCAT : k == RUB || k == PA ? 0xDBB9ABD6 : isSoft(k) || isNormal(k) ? 0x83E3C493 : 0xA9BF2F76; o[2] = 5; r = 1; break; }
     case 0x6D2FBEBBFE02252C: { Cost* q = cost(k); r = q ? q->v.n : 0; break; }
     case 0x8A50F6947A775EB4: case 0x49FBF18A3B499F38: case 0xF79734D90E203BC7: { u8* b = unlockByte(k); r = b && (*b & 0x0E) == 0x0E; break; }
     case 0xD790C2F4B1F419C5: r = sourceNode(k, static_cast<u32>(c->args[1]) == LOCK ? lockerSource : source) != 0; break;
@@ -230,7 +242,7 @@ static vise_status_t VISE_CALL nat(void*, u64 h, vise_native_ctx_v1* c) {
     case 0x5649534549435354: visePrice[k] = static_cast<u32>(c->args[1]); r = 1; break;
     case 0x6471F11FF69D8A77: c->return_count = 2; c->returns[0] = 5; c->returns[1] = 6; break;
     case 0x770BD74372134FD0: { for (auto& m : melee) if (static_cast<u32>(c->args[2]) == m.key) { r = ownMelee; return VISE_OK; } const u32 w = static_cast<u32>(c->args[2]); if (const int t = toyOf(w); t >= 0) { r = ownToy[t]; return VISE_OK; } r = w == CO ? own[1] : w == HO_ ? ownHoming : w == FL && own[0]; break; }
-    case 0xAA86B93EC62DDFCE: { const u32 a = static_cast<u32>(c->args[2]); r = static_cast<u64>(a == HA ? homingRockets : a == RA ? rpgRockets : ammoCount); break; }
+    case 0xAA86B93EC62DDFCE: { const u32 a = static_cast<u32>(c->args[2]); r = static_cast<u64>(isSoft(a) ? rubber : isNormal(a) ? pistolRounds : a == HA ? homingRockets : a == RA ? rpgRockets : ammoCount); break; }
     case 0xA88BD51A7A9006D3: { const auto s = canSlots(); r = k == CAN && c->args[1] == HOLDERCAT && c->args[2] == GUNSLOT && !slotIgnored && std::binary_search(s.begin(), s.end(), GUNSLOT); break; }
     case 0x1D895AB517F1AF41: r = static_cast<u64>(limit(k)); break;
     case 0x8CB2BC12796D1755: *reinterpret_cast<int32_t*>(c->args[2]) = 18; r = 1; break;
@@ -345,15 +357,15 @@ int main(int argc, char** argv) {
         checkGun(CO); checkGun(FL); checkLocker(true); checkAmmo(CA, 4, 20, 36); checkAmmo(FA, 1, 50, 18); C(flarePrice() == 375 && visePrice.size() == 2 && visePrice[0x9BFBEA47] == 25 && visePrice[CO] == 450);
         checkLauncher(HO_, HR, HA, 22000, 1, 400, 5); checkLauncher(SP, SR, SA, 150, 1, 3, 10); rpgRocketKept(false); C(inner<decltype(&gAmmoOf)>(0x4AB2EC0)(HO_) == HA); C(page(launchAmmoNode).size() == 3);
         checkThrown(MO, MA, 75, 5); checkThrown(FB, FBA, 30, 5); C(page(thrownNode).size() == 4);
-        C(source->n == 116 && page(pistolNode).size() == 10 && page(ammoNode).size() == 11 && !texts[FA].empty() && !texts[CA].empty());
+        C(source->n == 120 && page(pistolNode).size() == 10 && page(ammoNode).size() == 15 && !texts[FA].empty() && !texts[CA].empty());
         for (int s = 0; s < 4; s++) {  // every mix of owned weapons
             own[0] = s & 1; own[1] = (s & 2) != 0; run(1);
             C(rootOf(FL) == (own[0] ? 0 : FL) && rootOf(CO) == (own[1] ? 0 : CO) && rootOf(PI) == 0xB4728725 && rootOf(W1) == 0xD01BFE8C);
             C(shopSeesOwned(0, FL) == own[0] && shopSeesOwned(1, CO) == own[1]);
         }
-        const size_t lines = L.size(); run(20); C(L.size() == lines && source->n == 116);
+        const size_t lines = L.size(); run(20); C(L.size() == lines && source->n == 120);
         ammoCount = 7; run(1); C(has("Flare Gun: ammo 0 -> 7") == 1 && has("Coil Shocker: ammo 0 -> 7") == 1);
-        menuDb(); run(3); checkGun(CO); checkGun(FL); checkLocker(true); checkLauncher(HO_, HR, HA, 22000, 1, 400, 5); checkLauncher(SP, SR, SA, 150, 1, 3, 10); checkThrown(MO, MA, 75, 5); checkThrown(FB, FBA, 30, 5); C(source->n == 116 && page(ammoNode).size() == 11); drop(p); puts("ok defaults");
+        menuDb(); run(3); checkGun(CO); checkGun(FL); checkLocker(true); checkLauncher(HO_, HR, HA, 22000, 1, 400, 5); checkLauncher(SP, SR, SA, 150, 1, 3, 10); checkThrown(MO, MA, 75, 5); checkThrown(FB, FBA, 30, 5); C(source->n == 120 && page(ammoNode).size() == 15); drop(p); puts("ok defaults");
     }
     {   // game start: the item database comes before any tick, and a save right after it must meet the high limits
         world(); u64& db = at<u64>(0xABB75A0); u64 res[2] = {db, 0}; db = 0; cutFlare = cutCoil = 0; Plugin p = load(from, to, nullptr);
@@ -380,7 +392,7 @@ int main(int argc, char** argv) {
     }
     for (int off = 0; off < 2; off++) {  // one weapon switched off: the game keeps its own data for it
         world(); Plugin p = load(from, to, off ? "[flare_gun]\r\nenabled=0\r\n" : "[coil_shocker]\r\nenabled=0\r\n"); run(4);
-        untouched(off ? FL : CO, off ? FA : CA); checkGun(off ? CO : FL); checkLocker(!off); C(source->n == 114 && limit(off ? FA : CA) == (off ? 6 : 12)); own[0] = own[1] = true; run(1);
+        untouched(off ? FL : CO, off ? FA : CA); checkGun(off ? CO : FL); checkLocker(!off); C(source->n == 118 && limit(off ? FA : CA) == (off ? 6 : 12)); own[0] = own[1] = true; run(1);
         C(shopSeesOwned(0, FL) == !off && shopSeesOwned(1, CO) == !!off); drop(p); printf("ok switched off %d\n", off);
     }
     {   // put away: the ped does not have it, but it is still in the inventory, so it is not sold a second time
@@ -463,6 +475,41 @@ int main(int argc, char** argv) {
         world(); specs.erase(BINO); p = load(from, to, nullptr); run(4); C(*flagOf(toys[7].key) == 0x102 && *flagOf(toys[0].key) == 0x100 && has("left out") == 0); drop(p);
         world(); p = load(from, to, "[gas_can]\r\nstowable=0\r\nammo_pack=100\r\nammo_price=9\r\n"); run(4); C(*flagOf(CAN) == 0x102 && reinterpret_cast<Var*>(cost(FUEL)->v.ptr)[1].pack == 100); drop(p);
         world(); spec(toys[7].key, specType(HAND, 0x55), 0x102); p = load(from, to, nullptr); run(4); C(*flagOf(toys[7].key) == 0x102 && *slotOf(toys[7].key) == HAND && has("Wheee Disc: cannot be put away") == 1 && has("left out") == 0); drop(p); puts("ok sports and tools");
+    }
+    {   // rubber rounds: only an ammo line. The game does the switching; the mod loads normal rounds when they run out
+        world(); Plugin p = load(from, to, nullptr); run(4); C(has("stopped") == 0 && has("left out") == 0); checkAmmo(RUB, 50, 36, 100);
+        C(!sourceNode(RUB, lockerSource) && !onPage(pistolNode, RUB) && !sourceNode(PA) && *unlockByte(PI) == 0x0E && rootOf(RUB) == 0 && !texts[RUB].empty());
+        // The mod never loads anything: the game switches in the modify menu and goes back to normal rounds by itself.
+        inHand = PI; pistolLoad = RUB; pistolRounds = rubber = 50; run(3); rubber = 0; run(3); C(!pistolSets && pistolLoad == RUB && has("stopped") == 0); drop(p);
+        world(); p = load(from, to, "[rubber_pistol_ammo]\r\nammo_pack=20\r\nammo_price=9\r\nammo_max=200\r\nswitch_key=k\r\n"); run(4); checkAmmo(RUB, 20, 9, 200); drop(p);
+        world(); p = load(from, to, "[rubber_pistol_ammo]\r\nenabled=0\r\n"); run(4); C(!sourceNode(RUB) && !onPage(ammoNode, RUB) && !*unlockByte(RUB) && cost(RUB)->v.n == 1); checkGun(FL); drop(p);
+        world(); reinterpret_cast<Var*>(cost(RUB)->v.ptr)->pack = 49; p = load(from, to, nullptr); run(4); C(has("left out") == 1 && has("stopped") == 0 && !sourceNode(RUB)); checkGun(FL); drop(p);
+        for (auto& s : softs) {  // every kind: page, price, limit; one switched off leaves the others
+            world(); p = load(from, to, nullptr); run(4); C(has("left out") == 0); checkAmmo(s.ammo, s.pack, s.price, s.max); C(!sourceNode(s.normal) && !sourceNode(s.ammo, lockerSource) && !onPage(pistolNode, s.ammo) && !texts[s.ammo].empty());
+            drop(p);
+            world(); p = load(from, to, ("[" + std::string(s.section) + "]\r\nenabled=0\r\n").c_str()); run(4); for (auto& o : softs) C((sourceNode(o.ammo) != 0) == (&o != &s)); C(has("stopped") == 0); drop(p);
+        }
+        {   // the sniper ammo has no picture in the game and gets the one of the normal ammo, all others keep their own
+            const auto pic = [](u32 k) { return *reinterpret_cast<u32*>(defOf(k) + 0x28); }; const auto model = [](u32 k) { return *reinterpret_cast<u64*>(defOf(k) + 0x20); };
+            const auto give = [](u32 k, u64 m, u32 t) { *reinterpret_cast<u64*>(defOf(k) + 0x20) = m; *reinterpret_cast<u32*>(defOf(k) + 0x28) = t; };
+            world(); give(0x4C98087B, 0x1D98A1B2C3D4E5F6, 0x8EA5C4CA); give(0x0D05319F, 5, 6); give(RIFLE, 7, 8); give(PA, 11, 12); give(0x90083D3B, 13, 14); give(FA, 0x602968F15A5B5D28, 16); give(CA, 0, 0); p = load(from, to, nullptr); run(4);
+            C(pic(SNIPE) == 0x8EA5C4CA && model(SNIPE) == 7 && pic(RIFLE) == 8 && model(RIFLE) == 7 && pic(0x4C98087B) == 0x8EA5C4CA && model(CA) == 11 && pic(CA) == 12 && model(FA) == 13 && pic(FA) == 16 && model(PA) == 11 && model(0x90083D3B) == 13 && has("borrows the model") == 5 && has("stopped") == 0);
+            const size_t n = L.size(); run(5); C(L.size() == n); drop(p);
+            world(); give(0x4C98087B, 21, 22); give(RIFLE, 0xBAD, 8); p = load(from, to, nullptr); run(4); C(model(SNIPE) == 21 && pic(SNIPE) == 22 && has("stopped") == 0); drop(p);  // no such box in the game: the normal one
+        }
+        world(); reinterpret_cast<Var*>(cost(SNIPE)->v.ptr)[0].pack = 21; p = load(from, to, nullptr); run(4); C(has("left out") == 1 && !sourceNode(SNIPE) && sourceNode(SHELL)); drop(p);
+        world(); { Cost* q = cost(RIFLE); *q = mk(RIFLE, 30, 32, true); } p = load(from, to, nullptr); run(4); C(has("left out") == 1 && !sourceNode(RIFLE) && sourceNode(SNIPE)); drop(p); puts("ok rubber rounds");
+    }
+    {   // own names follow the language of the game
+        const u32 drv = toys[0].key, mini = toys[4].key, langs[] = {0x64CB58DA, 0xAA176149, 0x16E0B732, 0xC15B10C4, 0xA39448F0, 0xBCC4F740, 0x0FFE1DB5, 0xCF079985, 0x1A5A82DA, 0xB45136C5, 0x05EB1317, 0x8CC421EB};
+        world(); language = 0x64CB58DA; Plugin p = load(from, to, "[driver]\r\nname=Golf Driver\r\n[iron]\r\nname=Mein Eisen\r\n[wedge]\r\nname=\r\n"); run(4);
+        C(texts[drv] == "Golf-Driver" && texts[mini] == "Minigolfschl\xC3\xA4ger" && texts[FUEL] == "Benzin" && texts[SHELL] == "Nicht-t\xC3\xB6" "dliche Schrotflintenmunition" && texts[toys[1].key] == "Mein Eisen" && texts[toys[2].key] == "Golf-Wedge");  // the old default is not a name of the player's
+        for (u32 id : langs) {
+            language = id; run(2); C(texts[drv] != "" && texts[toys[1].key] == "Mein Eisen" && texts[FUEL] != "Gasoline" && texts[drv].size() < 64);
+        }
+        C(texts[drv] == "\xE3\x82\xB4\xE3\x83\xAB\xE3\x83\x95\xE3\x83\x89\xE3\x83\xA9\xE3\x82\xA4\xE3\x83\x90\xE3\x83\xBC");
+        for (u32 id : {0x742DDC13u, 0x12345678u}) { language = 0x64CB58DA; run(2); language = id; run(2); C(texts[drv] == "Golf Driver" && texts[FUEL] == "Gasoline"); }
+        const size_t n = L.size(); run(10); C(L.size() == n && has("stopped") == 0); drop(p); language = 0x742DDC13; puts("ok languages");
     }
     {   // launchers: settings, one off, another page, another root
         world(); Plugin p = load(from, to, "[homing_launcher]\r\nprice=30000\r\nammo_pack=2\r\nammo_price=450\r\nammo_max=8\r\n[speargun]\r\nenabled=0\r\n"); run(4);
