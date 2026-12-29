@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.1.0
+
+Eight more weapons, and melee weapons you can really keep.
+
+**New in the gun shop**
+
+- **Homing Launcher**, $22,000. It fires homing rockets only, $400 each
+- **Speargun**, $150, with spears for $3 each
+- **Molotov**, $75 each, and **Flash Grenade**, $30 each, on the page with the grenades
+- **Baseball Bat** $50, **Aluminum Bat** $25, **Machete** $50 and **Pool Cue** $50
+
+**Melee weapons**
+
+- Bats, machete and pool cue can be put away like a knife. The game itself drops them (`stowable`)
+- Carry several melee weapons at once and switch between them in the weapon wheel. The game itself allows one (`carry` in `[melee]`). This also applies to knives and the other melee weapons of the game
+- The weapon locker lets you equip and unequip melee weapons one by one. Before, choosing one put down all others
+
+**Also**
+
+- Speargun, Homing Launcher, Machete and Pool Cue are added to the weapon locker. The other new weapons are there already
+- Each new weapon has its own section in the settings and can be switched off. An old `.ini` still works, missing sections use the defaults
+- Homing rockets are sold one by one for $400 instead of five for $25, the game's placeholder price
+
 ## 1.0.2
 
 - New: if an old plugin (`coil-shocker.asi` or `flare-gun.asi`) is still in the `plugins` folder, a notice in the game shows the full path of the file to delete. It shows for about a minute. Before, only `vise.log` said why this mod was switched off

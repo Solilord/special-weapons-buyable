@@ -6,7 +6,7 @@
 
 These weapons are already in the game, but the shops do not offer them. This mod adds them to the original shop menu in offline story mode. The game itself handles the purchase, the money and the inventory.
 
-<p align="center"><img src="docs/images/thumbnail.jpg" alt="Coil Shocker for $450 and Flare Gun for $375, buyable in the gun shop" width="440"></p>
+<p align="center"><img src="docs/images/thumbnail.jpg" alt="Special weapons buyable in the gun shop, for example the Coil Shocker for $450 and the Flare Gun for $375" width="440"></p>
 
 > **⚠️ Requires [VISE](https://github.com/letilav0/VISE) (VI Script Extender).** Install VISE first. Without it this mod does nothing.
 
@@ -16,22 +16,30 @@ These weapons are already in the game, but the shops do not offer them. This mod
 
 ## Weapons
 
-| | Coil Shocker (stun gun) | Flare Gun (Arras) |
-|---|---|---|
-| Price | $450 | $375 |
-| Ammo in the shop | 4 rounds for $20 | 1 flare for $50 |
-| Carry limit, magazine included | 36 (the game allows only 12) | 18 (the game allows only 6) |
-| Magazine | 12 | 1 |
+| Weapon | Price | Ammo in the shop | You can carry |
+|---|---|---|---|
+| Coil Shocker (stun gun) | $450 | 4 rounds for $20 | 36 (the game allows only 12) |
+| Flare Gun (Arras) | $375 | 1 flare for $50 | 18 (the game allows only 6) |
+| Homing Launcher **(new)** | $22,000 | 1 homing rocket for $400 | 5 |
+| Speargun (Arras) **(new)** | $150 | 1 spear for $3 | 10 |
+| Molotov **(new)** | $75 each | | 5 |
+| Flash Grenade **(new)** | $30 each | | 5 |
+| Baseball Bat **(new)** | $50 | | |
+| Aluminum Bat **(new)** | $25 | | |
+| Machete **(new)** | $50 | | |
+| Pool Cue **(new)** | $50 | | |
 
-All prices, pack sizes and carry limits can be changed, see [Settings](#-settings). More weapons are planned, one at a time, each only after a test in the game.
+Carry limits include the magazine. All prices and limits can be changed, see [Settings](#-settings). More weapons are planned, each only after a test in the game.
 
 ## <img src="docs/icons/features.svg" alt="" width="22"> Features
 
 - **Native purchase:** uses the game's own shop menu, with weapon picture, stats and price
-- Both weapons in the pistol section of the gun shop, with a check mark once you own them
-- Ammo for both in the shop's ammo section. A new weapon comes with some ammo
-- Higher carry limits that survive a full restart of the game
-- Both weapons in the weapon locker. The game lists the Coil Shocker there itself, the mod adds the Flare Gun
+- Every weapon on the shop page where it belongs: pistols, launchers, grenades or melee
+- Ammo in the shop. A new Coil Shocker or Flare Gun comes with some ammo
+- Higher carry limits for the Coil Shocker and the Flare Gun that survive a full restart of the game
+- All weapons in the weapon locker
+- **Melee weapons you can keep:** the game drops bats, machete and pool cue when you put them away. With this mod they stay with you
+- **Several melee weapons at once:** switch between them in the weapon wheel, and equip or unequip each one in the weapon locker. The game allows only one. They are still there after a full restart of the game
 - Each weapon can be switched off on its own
 - One plugin file, one settings file
 
@@ -66,7 +74,7 @@ If the old plugin is still in the folder, this mod switches itself off. A notice
 |---|---|
 | ![Coil Shocker in the gun shop for $450](docs/images/coil-shocker-shop.png) | ![Damage, accuracy, handling and range of the Coil Shocker](docs/images/coil-shocker-stats.png) |
 
-The screenshots show the German version of the game. Those of the Coil Shocker were taken with the predecessor.
+The screenshots show the German version of the game and the weapons of version 1.0. Those of the Coil Shocker were taken with the predecessor.
 
 ## <img src="docs/icons/requirements.svg" alt="" width="22"> Requirements
 
@@ -98,26 +106,36 @@ To check it, open `vise.log` next to the `.exe` after the game has started. It s
 
 Open `special-weapons-buyable.ini` with a text editor and restart the game after a change. Each weapon has its own section.
 
-| Setting | `[coil_shocker]` | `[flare_gun]` | Meaning |
-|---|---|---|---|
-| `enabled` | 1 | 1 | 1 = sold in the gun shop, 0 = off |
-| `price` | 450 | 375 | price of the weapon |
-| `ammo_pack` | 4 | 1 | rounds per pack, 1-12 for the Coil Shocker, 1-6 for the Flare Gun |
-| `ammo_price` | 20 | 50 | price per pack |
-| `ammo_max` | 36 | 18 | most rounds you can carry, magazine included, from the game's own limit (12 or 6) up to 999 |
-| `ammo_name` | Coil Shocker Cartridges | Flares | name of the ammo in the shop, used only if the game has none |
+| Setting | Used by | Meaning |
+|---|---|---|
+| `enabled` | all weapons | 1 = sold in the gun shop, 0 = off |
+| `price` | all weapons | price of the weapon, for Molotov and Flash Grenade the price per piece |
+| `ammo_pack` | Coil Shocker, Flare Gun, Homing Launcher, Speargun | rounds per pack, from 1 up to the game's own carry limit |
+| `ammo_price` | the same four | price per pack |
+| `ammo_max` | the same four, Molotov, Flash Grenade | most you can carry, from the game's own limit up to 999 |
+| `ammo_name` | all with ammo | name in the shop, used only if the game has none |
+| `stowable` | Baseball Bat, Aluminum Bat, Machete, Pool Cue | 1 = put away like a knife, 0 = dropped as the game does it |
+| `carry` | section `[melee]` | how many melee weapons you can carry, 1 to 10. 1 = as in the game, also in the weapon locker |
+
+The sections are `[coil_shocker]`, `[flare_gun]`, `[molotov]`, `[flash_grenade]`, `[homing_launcher]`, `[speargun]`, `[melee]`, `[baseball_bat]`, `[aluminum_bat]`, `[machete]` and `[pool_cue]`. The defaults are in the file.
+
+**Updating from 1.0.x:** your old `.ini` still works, missing sections use the defaults. To change the new weapons, take the new file and enter your own values again.
 
 ## <img src="docs/icons/limits.svg" alt="" width="22"> Known limits
 
-- Neither weapon can be customized in the shop.
+- The weapons of this mod cannot be customized in the shop.
+- **Homing Launcher:** the game has no name of its own for it, so the shop may show it with the name of the normal RPG. You can tell it by the price. Refill it at the launcher itself, homing rockets are not on the ammo page. On foot it picks its targets on its own and you cannot switch between them; that is how the game does it.
+- **Speargun:** the game treats it as diving gear and can take it away, for example when you get into a vehicle in the diving suit.
+- Most gun shops of the game do not sell RPG, grenade launchers, machine guns and their ammo. That is not caused by this mod.
 - Not every gun shop has been tested.
 - A short stutter can occur while the game loads.
 - If you put a weapon away, the shop may offer it again. Do not pay twice.
-- Without the mod, the game's own carry limits apply again. Ammo above them is then lost when a save is loaded.
+- With `carry=5`, the weapon locker took six melee weapons in a test. The weapon wheel has room for six.
+- Without the mod, the game's own carry limits apply again. Ammo above them is then lost when a save is loaded, and you may lose melee weapons beyond the first.
 
 ## <img src="docs/icons/uninstall.svg" alt="" width="22"> Uninstall
 
-Close the game and delete `special-weapons-buyable.asi` and `special-weapons-buyable.ini` from the `plugins` folder. The mod does not edit save files itself. The game does save the weapons and ammo you bought; how a save with them behaves without the mod is otherwise untested.
+Close the game and delete `special-weapons-buyable.asi` and `special-weapons-buyable.ini` from the `plugins` folder. The mod does not edit save files itself. The game does save the weapons and ammo you bought, and that these items are unlocked; how a save with them behaves without the mod is otherwise untested.
 
 ## <img src="docs/icons/problems.svg" alt="" width="22"> Problems
 
@@ -128,6 +146,29 @@ Look for lines with `[SpecialWeapons]` in `vise.log` and include them in your re
 Run `build.cmd` with Visual Studio 2022 (C++ x64 tools). The result is in `build\`. `build.cmd test` also builds and runs the offline tests against a simulated game memory; they do not need the game.
 
 ## Changelog
+
+### 1.1.0
+
+Eight more weapons, and melee weapons you can really keep.
+
+**New in the gun shop**
+
+- **Homing Launcher**, $22,000. It fires homing rockets only, $400 each
+- **Speargun**, $150, with spears for $3 each
+- **Molotov**, $75 each, and **Flash Grenade**, $30 each, on the page with the grenades
+- **Baseball Bat** $50, **Aluminum Bat** $25, **Machete** $50 and **Pool Cue** $50
+
+**Melee weapons**
+
+- Bats, machete and pool cue can be put away like a knife. The game itself drops them (`stowable`)
+- Carry several melee weapons at once and switch between them in the weapon wheel. The game itself allows one (`carry` in `[melee]`). This also applies to knives and the other melee weapons of the game
+- The weapon locker lets you equip and unequip melee weapons one by one. Before, choosing one put down all others
+
+**Also**
+
+- Speargun, Homing Launcher, Machete and Pool Cue are added to the weapon locker. The other new weapons are there already
+- Each new weapon has its own section in the settings and can be switched off. An old `.ini` still works, missing sections use the defaults
+- Homing rockets are sold one by one for $400 instead of five for $25, the game's placeholder price
 
 ### 1.0.2
 

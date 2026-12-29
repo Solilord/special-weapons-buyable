@@ -16,7 +16,11 @@ static std::vector<std::string> L;
 #define C(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); for (auto& l : L) puts(l.c_str()); exit(1); } } while (0)
 
 constexpr u32 FL = 0xCECD88AB, FA = 0x171F0CF9, CO = 0xF591E1D5, CA = 0x7EE6CAA1, PI = 0xA0F6D6A7, W1 = 0x241C85A2, RV = 0x64356159;
+constexpr u32 MO = 0x517AB3F0, MA = 0x5633F9D5, FB = 0x82ACE2D4, FBA = 0x9AAA64AC, GR = 0x2144350E, BO = 0xF84B15C2, NT = 0x57A3A0FA;  // thrown ones: the shop sells their ammo
 constexpr u32 FREE = 0x3B79583B, SHOP = 0xC96FEC6B, CASH = 0x7C407083, SET = 0x15812A9B, LOCK = 0xE7D23526, NP = 0xF9E83DE3, NA = 0x2F9051DA, TAG = 0xD3B360C4, NOSLOT = 0xA1212100;
+constexpr u32 HO_ = 0x5DDF8E20, HR = 0x9021A6C9, HA = 0x67E45803, SP = 0x9C7767FE, SR = 0x96642AD7, SA = 0x785B097B, RP = 0x1FEF3CBD, RA = 0x96A68870, NL = 0xCDF8ECAA, NLA = 0x2BA14635;  // launchers have a root of their own
+constexpr u32 NM = 0x44A9EE34, NLM = 0x127D5DA2, ST = 0x304358ED;  // melee: shop page, locker page, the baton that is there
+struct Melee { u32 key, root, price; }; constexpr Melee melee[] = {{0x29E48687, 0x9AFD79FB, 50}, {0xA856495A, 0x35403F5D, 25}, {0xED6E6008, 0x9C7E66A5, 50}, {0x25DCBACC, 0x45684902, 50}};
 struct H { u64 ptr; u16 n, cap; u32 rest; };
 struct Cur { u32 id, amount; };
 struct Var { u32 id, pack, kind, pad; H cur, unl; };
@@ -28,13 +32,13 @@ struct Item { u64 guid[2]; u32 item; u8 parent[16]; u32 slot, eq, pad; u64 f30; 
 struct Frame { const u64* args; u64* ret; int32_t argc; };
 
 static u8* G;                         // fake image
-static u64 slots[16];                 // where each patched function jumps
+static u64 slots[32];                 // where each patched function jumps
 static std::map<u64, int> fnAt;       // rva -> slot
 static std::map<u64, u64> hooked;     // handle -> rva
 static std::map<u64, u64> before;     // rva -> previous slot value
 static u64 nextHandle = 100;
 static std::map<u32, u32> visePrice; static bool own[2], rootOfFlare; static u64 invGuid[2][2] = {{1, 11}, {2, 22}};
-static int32_t ammoCount; static int refuseInner;
+static bool refuseAmmoOf, ownHoming; static u32 loaded, soon; static bool stuck, ownMelee; static int32_t homingRockets, rpgRockets; static int ammoSets; static bool oddRoot; static u32 noUnlock; static int32_t ammoCount; static int refuseInner;
 static std::map<u32, std::string> texts;
 static vise_tick_fn ticks[4]; static int nTicks;
 
@@ -52,7 +56,22 @@ static void func(u64 rva, std::vector<u8> head, std::vector<u8> undo, void* targ
     const u64 s = reinterpret_cast<u64>(&slots[i]);
     *p++ = 0x48; *p++ = 0xB8; memcpy(p, &s, 8); p += 8; *p++ = 0xFF; *p++ = 0x20;  // mov rax,&slot; jmp [rax]
 }
-static u32 gRoot(u32 w) { return w == PI ? 0xB4728725 : w == W1 ? 0xD01BFE8C : w == FL && rootOfFlare ? 0x1234 : 0; }
+static u32 gRoot(u32 w) { for (auto& m : melee) if (m.key == w) return m.root; return w == PI ? 0xB4728725 : w == W1 ? 0xD01BFE8C : w == FL && rootOfFlare ? 0x1234 : w == HO_ ? HR : w == SP ? (oddRoot ? 0x77 : SR) : 0; }
+// Weapon specs: flags at +0x74, type at +0x28; the type's data at +0x10 has the carry class and the list of attributes.
+constexpr u32 SLOT = 0x621B30ED, HAND = 0xE2E6A20D, STOW = 0x3B8F078A;
+static u32 lastKey; static std::map<u32, u8*> specs;
+static u8* gSpec(u32 k) { lastKey = k; auto i = specs.find(k); return i == specs.end() ? nullptr : i->second; }
+static u32* slotOf(u32 k) { u8* d = *reinterpret_cast<u8**>(*reinterpret_cast<u8**>(specs[k] + 0x28) + 0x10); u8** a = *reinterpret_cast<u8***>(d + 0x438); return reinterpret_cast<u32*>(a[1] + 0x18); }
+static u32* flagOf(u32 k) { return reinterpret_cast<u32*>(specs[k] + 0x84); }
+static u8* specType(u32 slot) {
+    u8 *t = arr<u8>(0x130), *d = arr<u8>(0x500), **a = arr<u8*>(3); *reinterpret_cast<u8**>(t + 0x10) = d; *reinterpret_cast<u32*>(d + 0x30) = 1; *reinterpret_cast<u32*>(d + 0x434) = 3; *reinterpret_cast<u8***>(d + 0x438) = a;
+    const u32 names[3] = {0xA8DFFE2B, SLOT, 0xB60A5655}; for (int i = 0; i < 3; i++) { a[i] = arr<u8>(0x40); *reinterpret_cast<u32*>(a[i] + 8) = names[i]; *reinterpret_cast<u32*>(a[i] + 0xC) = 0xE4DF46D5; *reinterpret_cast<u32*>(a[i] + 0x18) = i == 1 ? slot : 0x99; }
+    return t;
+}
+static void spec(u32 k, u8* type, u32 flags) { u8* s = arr<u8>(0x100); *reinterpret_cast<u8**>(s + 0x28) = type; *reinterpret_cast<u32*>(s + 0x84) = flags; specs[k] = s; }
+static u8* inventory; static u64 inventories; static u8* gInventory(u64 all, u32 id) { C(all == inventories); return id == 77 ? inventory : nullptr; }  // by inventory number, as the game's own item natives do
+static u32& carried(int o) { return *reinterpret_cast<u32*>(inventory + o); }  // 3CC, 3D0 defaults long and short, 3D4 melee now, 3D8 its default
+static u32 gAmmoOf(u32 k) { return k == FL ? FA : k == HO_ || k == RP ? RA : k == SP ? SA : k == CO ? CA : 0; }
 static int who(const u64* g) { for (int i = 0; i < 2; i++) if (g && own[i] && g[0] == invGuid[i][0] && g[1] == invGuid[i][1]) return i; return -1; }
 static int32_t gCount(u32, const u64*, u32) { return 0; }
 static bool gEntry(u32, const u64*, u32, u32, void*) { return false; }
@@ -64,6 +83,9 @@ static void hCount(Frame* f) { f->ret[0] = static_cast<u64>(static_cast<int64_t>
 static void hEntry(Frame* f) { f->ret[0] = inner<decltype(&gEntry)>(0x3EA8280)(static_cast<u32>(f->args[0]), reinterpret_cast<u64*>(f->args[1]), static_cast<u32>(f->args[2]), static_cast<u32>(f->args[3]), reinterpret_cast<void*>(f->args[4])); }
 static void hInUse(Frame* f) { f->ret[0] = inner<decltype(&gInUse)>(0x3EA7A50)(static_cast<u32>(f->args[0]), reinterpret_cast<u64*>(f->args[1])); }
 static void hGet(Frame* f) { f->ret[0] = inner<decltype(&gGet)>(0x3EA7E90)(static_cast<u32>(f->args[0]), reinterpret_cast<u64*>(f->args[1]), reinterpret_cast<void*>(f->args[2])); }
+static bool selectionOff, refuseLocker;
+static void hMelee(Frame* f) { bool m = static_cast<u32>(f->args[0]) == ST; for (auto& w : melee) m = m || w.key == static_cast<u32>(f->args[0]); f->ret[0] = m; }
+static void hSelection(Frame* f) { f->ret[0] = selectionOff; }
 static u64 script(u64 rva, std::vector<u64> a) { u64 r[4]{}; Frame f{a.data(), r, static_cast<int32_t>(a.size())}; reinterpret_cast<void (*)(Frame*)>(G + rva)(&f); return r[0]; }
 static u64 rootOf(u32 w) { return script(0x4A82A90, {w}); }
 
@@ -75,7 +97,8 @@ static u8* unlockByte(u32 k) {
 static Cost* cost(u32 k) { u8* db = *reinterpret_cast<u8**>(G + 0xABB9AA8); H& h = *reinterpret_cast<H*>(db + 0x30); Cost* c = reinterpret_cast<Cost*>(h.ptr); for (int i = 0; i < h.n; i++) { C(!i || c[i - 1].key < c[i].key); if (c[i].key == k) return c + i; } return nullptr; }
 static Lim* limits(u32 k, int& n) { u8* db = *reinterpret_cast<u8**>(G + 0xABB75A0); H& h = *reinterpret_cast<H*>(db + 0x58); for (int i = 0; i < h.n; i++) { u8* r = reinterpret_cast<u8*>(h.ptr) + i * 0x68; if (*reinterpret_cast<u32*>(r) == k) { H& l = *reinterpret_cast<H*>(r + 8 + 0x40); n = l.n; return reinterpret_cast<Lim*>(l.ptr); } } n = 0; return nullptr; }
 static int limit(u32 k) { int n; Lim* l = limits(k, n); for (int i = 0; i < n; i++) if (l[i].slot == 0xB0117842) return static_cast<int>(l[i].max); return -1; }
-static u8 *pistolNode, *ammoNode, *lockerNode; static H *source, *lockerSource;
+static u8 *pistolNode, *ammoNode, *lockerNode, *thrownNode, *launchNode, *launchAmmoNode, *lockerLaunch, *meleeNode, *lockerMelee;
+static u8* node(u32 key, std::vector<Menu> rows) { u8* n = arr<u8>(0x40); Menu* m = arr<Menu>(rows.size()); std::copy(rows.begin(), rows.end(), m); const u16 c = static_cast<u16>(rows.size()); *reinterpret_cast<u32*>(n) = key; *reinterpret_cast<H*>(n + 0x28) = {reinterpret_cast<u64>(m), c, c, 0}; return n; } static H *source, *lockerSource;
 static std::vector<Menu> page(u8* node) { H& h = *reinterpret_cast<H*>(node + 0x28); Menu* m = reinterpret_cast<Menu*>(h.ptr); return {m, m + h.n}; }
 static const Menu* onPage(u8* node, u32 k) { static std::vector<Menu> p; p = page(node); const Menu* f = nullptr; for (auto& m : p) if (m.key == k) { C(!f); f = &m; } return f; }
 static u32 sourceNode(u32 k, const H* from = source) { Src* s = reinterpret_cast<Src*>(from->ptr); u32 r = 0; for (int i = 0; i < from->n; i++) { C(!i || s[i - 1].key < s[i].key); if (s[i].key == k) r = s[i].node; } return r; }
@@ -90,28 +113,29 @@ static void menuDb() {
     Menu* a = arr<Menu>(9); for (u32 i = 0; i < 9; i++) a[i] = {i == 4 ? RV : 0x1000 + i, TAG, 0, 0x11, 0, 0};
     pistolNode = arr<u8>(0x40); *reinterpret_cast<u32*>(pistolNode) = NP; *reinterpret_cast<H*>(pistolNode + 0x28) = {reinterpret_cast<u64>(g), 8, 8, 0};
     ammoNode = arr<u8>(0x40); *reinterpret_cast<u32*>(ammoNode) = NA; *reinterpret_cast<H*>(ammoNode + 0x28) = {reinterpret_cast<u64>(a), 9, 9, 0};
-    u8* top = arr<u8>(0x40); u64* kids = arr<u64>(2); kids[0] = reinterpret_cast<u64>(ammoNode); kids[1] = reinterpret_cast<u64>(pistolNode);
-    *reinterpret_cast<u32*>(top) = 7; *reinterpret_cast<H*>(top + 0x18) = {reinterpret_cast<u64>(kids), 2, 2, 0};
+    u8* top = arr<u8>(0x40); thrownNode = arr<u8>(0x40); Menu* t = arr<Menu>(2); t[0] = {GR, TAG, 0, 0, 0, 0}; t[1] = {BO, TAG, 0, 0, 0, 0}; *reinterpret_cast<u32*>(thrownNode) = NT; *reinterpret_cast<H*>(thrownNode + 0x28) = {reinterpret_cast<u64>(t), 2, 2, 0};
+    u64* kids = arr<u64>(6); meleeNode = node(NM, {{0x6B992EEE, TAG, 0, 0x782D43DB, 0, 0x7F727EC5}, {ST, TAG, 0, 0, 0, 0}}); kids[5] = reinterpret_cast<u64>(meleeNode); launchNode = node(NL, {{RP, TAG, 0, 0x782D43DB, 0, 0xB840E53D}}); launchAmmoNode = node(NLA, {{RA, TAG, 0, 0, 0, 0}, {HA, TAG, 0, 0, 0, 0}}); kids[3] = reinterpret_cast<u64>(launchNode); kids[4] = reinterpret_cast<u64>(launchAmmoNode); kids[2] = reinterpret_cast<u64>(thrownNode); kids[0] = reinterpret_cast<u64>(ammoNode); kids[1] = reinterpret_cast<u64>(pistolNode);
+    *reinterpret_cast<u32*>(top) = 7; *reinterpret_cast<H*>(top + 0x18) = {reinterpret_cast<u64>(kids), 6, 6, 0};
     u64* roots = arr<u64>(1); roots[0] = reinterpret_cast<u64>(top);
     u8* rec = arr<u8>(2 * 0x28); *reinterpret_cast<u32*>(rec) = SET; *reinterpret_cast<H*>(rec + 8) = {reinterpret_cast<u64>(roots), 1, 1, 0};
     // The weapon locker: the game lists the Coil Shocker there itself, without a parts page, but not the Flare Gun.
     Menu* k = arr<Menu>(9); std::copy(g, g + 8, k); k[8] = {CO, TAG, 0, 0, 0, 0};
     lockerNode = arr<u8>(0x40); *reinterpret_cast<u32*>(lockerNode) = NP; *reinterpret_cast<H*>(lockerNode + 0x28) = {reinterpret_cast<u64>(k), 9, 9, 0};
-    u64* lroots = arr<u64>(1); lroots[0] = reinterpret_cast<u64>(lockerNode);
-    *reinterpret_cast<u32*>(rec + 0x28) = LOCK; *reinterpret_cast<H*>(rec + 0x30) = {reinterpret_cast<u64>(lroots), 1, 1, 0};
+    u64* lroots = arr<u64>(3); lockerMelee = node(NLM, {{ST, TAG, 0, 0, 0, 0}, {melee[0].key, TAG, 0, 0, 0, 0}, {melee[1].key, TAG, 0, 0, 0, 0}}); lroots[2] = reinterpret_cast<u64>(lockerMelee); lockerLaunch = node(NL, {{RP, TAG, 0, 0x782D43DB, 0, 0xB840E53D}}); lroots[1] = reinterpret_cast<u64>(lockerLaunch); lroots[0] = reinterpret_cast<u64>(lockerNode);
+    *reinterpret_cast<u32*>(rec + 0x28) = LOCK; *reinterpret_cast<H*>(rec + 0x30) = {reinterpret_cast<u64>(lroots), 3, 3, 0};
     *reinterpret_cast<H*>(db + 0x10) = {reinterpret_cast<u64>(rec), 2, 2, 0};
-    std::vector<Src> s; for (u32 p : pistols) s.push_back({p, NP}); s.push_back({RV, NA}); for (u32 i = 0; s.size() < 91; i++) s.push_back({0x20000000 + i * 0x1010101, 0x55});
+    std::vector<Src> s; for (u32 p : pistols) s.push_back({p, NP}); s.push_back({RV, NA}); s.push_back({GR, NT}); s.push_back({BO, NT}); s.push_back({RP, NL}); s.push_back({RA, NLA}); s.push_back({HA, NLA}); s.push_back({ST, NM}); for (u32 i = 0; s.size() < 91; i++) s.push_back({0x20000000 + i * 0x1010101, 0x55});
     std::sort(s.begin(), s.end(), [](Src x, Src y) { return x.key < y.key; });
     Src* sp = arr<Src>(91); std::copy(s.begin(), s.end(), sp); u8* set = arr<u8>(2 * 0x18); *reinterpret_cast<u32*>(set) = SET; source = reinterpret_cast<H*>(set + 8); *source = {reinterpret_cast<u64>(sp), 91, 91, 0};
-    std::vector<Src> ls; for (u32 p : pistols) ls.push_back({p, NP}); ls.push_back({CO, NP}); std::sort(ls.begin(), ls.end(), [](Src x, Src y) { return x.key < y.key; });
-    Src* lp = arr<Src>(9); std::copy(ls.begin(), ls.end(), lp); *reinterpret_cast<u32*>(set + 0x18) = LOCK; lockerSource = reinterpret_cast<H*>(set + 0x20); *lockerSource = {reinterpret_cast<u64>(lp), 9, 9, 0};
+    std::vector<Src> ls; for (u32 p : pistols) ls.push_back({p, NP}); ls.push_back({CO, NP}); ls.push_back({RP, NL}); ls.push_back({ST, NLM}); ls.push_back({melee[0].key, NLM}); ls.push_back({melee[1].key, NLM}); std::sort(ls.begin(), ls.end(), [](Src x, Src y) { return x.key < y.key; });
+    Src* lp = arr<Src>(13); std::copy(ls.begin(), ls.end(), lp); *reinterpret_cast<u32*>(set + 0x18) = LOCK; lockerSource = reinterpret_cast<H*>(set + 0x20); *lockerSource = {reinterpret_cast<u64>(lp), 13, 13, 0};
     *reinterpret_cast<H*>(db + 0x20) = {reinterpret_cast<u64>(set), 2, 2, 0}; at<u64>(0xABB8E50) = reinterpret_cast<u64>(db);
 }
 // The game puts a loaded database in place; what it reads right then is what a save is cut down to.
 static int cutFlare, cutCoil;
 static bool gMount(u8* loader, u64* res) { *reinterpret_cast<u64*>(loader + 0xC50) = *res; if (loader == G + 0xABB6950) { cutFlare = limit(FA); cutCoil = limit(CA); } return true; }
 static void world() {
-    for (auto& f : fnAt) (void)f; fnAt.clear(); hooked.clear(); before.clear(); L.clear(); texts.clear(); visePrice.clear(); nTicks = 0; own[0] = own[1] = rootOfFlare = false; ammoCount = 0; refuseInner = 0;
+    for (auto& f : fnAt) (void)f; fnAt.clear(); hooked.clear(); before.clear(); L.clear(); texts.clear(); visePrice.clear(); nTicks = 0; own[0] = own[1] = rootOfFlare = false; ammoCount = 0; refuseInner = 0; ownHoming = false; loaded = RA; soon = 0; stuck = ownMelee = false; homingRockets = rpgRockets = 0; ammoSets = 0;
     if (G) VirtualFree(G, 0, MEM_RELEASE);
     G = static_cast<u8*>(VirtualAlloc(nullptr, 184995840, MEM_RESERVE, PAGE_EXECUTE_READWRITE)); C(G);
     const std::vector<u8> undoH = {0x48, 0x83, 0xC4, 0x28, 0x5F, 0x5E};
@@ -121,21 +145,28 @@ static void world() {
     func(0x3EA8280, {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x38, 0x48, 0x89, 0xD6}, {0x48, 0x83, 0xC4, 0x38, 0x5B, 0x5D, 0x5F, 0x5E, 0x41, 0x5E, 0x41, 0x5F}, &gEntry);
     func(0x3EA7A50, {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0x48, 0x89, 0xD7}, {0x48, 0x83, 0xC4, 0x38, 0x5F, 0x5E}, &gInUse);
     func(0x3EA7E90, {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x89, 0xD7}, {0x48, 0x83, 0xC4, 0x30, 0x5B, 0x5F, 0x5E, 0x41, 0x5E, 0x41, 0x5F}, &gGet);
+    func(0x4AB2EC0, {0x56, 0x57, 0x48, 0x83, 0xEC, 0x48}, {0x48, 0x83, 0xC4, 0x48, 0x5F, 0x5E}, &gAmmoOf);
     func(0x58A5DF0, {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x02, 0x48, 0x85, 0xC0}, {0x48, 0x83, 0xC4, 0x20, 0x5B, 0x5F, 0x5E, 0x41, 0x5E, 0x41, 0x5F}, &gMount);
     // Root starts with sub rsp,28h; call 81790h; ... The code behind the call undoes both and goes on.
     const u8 rootHead[] = {0x48, 0x83, 0xEC, 0x28, 0xE8, 0x17, 0xE3, 0x5C, 0xFB, 0x48, 0x85, 0xC0, 0x74, 0x08, 0x8B, 0x40, 0x70};
-    memcpy(commit(0x4AB3470, 64), rootHead, sizeof(rootHead)); func(0x81790, {}, {0x48, 0x83, 0xC4, 0x30}, &gRoot); fnAt[0x4AB3470] = fnAt[0x81790]; fnAt.emplace(0xFFFFFFFF, 0);
+    memcpy(commit(0x4AB3470, 64), rootHead, sizeof(rootHead)); (void)0;
+    std::vector<u8> back = {0x90, 0x90, 0x90, 0x90, 0x90, 0x48, 0x83, 0xC4, 0x28, 0x48, 0xB8}; const u64 lk = reinterpret_cast<u64>(&lastKey); for (int i = 0; i < 8; i++) back.push_back(static_cast<u8>(lk >> (8 * i))); back.push_back(0x8B); back.push_back(0x08);  // key back into ecx
+    func(0x4AB3470, std::vector<u8>(rootHead, rootHead + sizeof(rootHead)), back, &gRoot); func(0x81790, {}, {}, &gSpec);
+    handler(0x4A8B250, 0x31, &hMelee); func(0x4A8B730, {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE, 0x78, 0x3F}, {0x48, 0x83, 0xC4, 0x38, 0x5F, 0x5E}, &hSelection); selectionOff = false;
+    func(0xB44D50, {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8D, 0xB1, 0x00, 0x78, 0x00, 0x00}, {0x48, 0x83, 0xC4, 0x20, 0x5B, 0x5F, 0x5E}, &gInventory); inventory = arr<u8>(0x500); carried(8) = 77; inventories = reinterpret_cast<u64>(arr<u8>(64)); at<u64>(0xA922BD8) = inventories; carried(0x3CC) = carried(0x3D0) = 2; carried(0x3D4) = carried(0x3D8) = 1;
+    specs.clear(); u8* bats = specType(HAND); spec(ST, specType(STOW), 0x100); spec(melee[0].key, bats, 0x102); spec(melee[1].key, bats, 0x102); spec(melee[2].key, specType(HAND), 0x102); spec(melee[3].key, specType(HAND), 0x102);
     // Allocator: mov rax,rcx; mov rcx,rdx; mov rdx,rax; jmp f(bytes, align)
     u8* a = static_cast<u8*>(commit(0x4D9C140, 64)); const u8 ah[] = {0x48, 0x89, 0xC8, 0x48, 0x89, 0xD1, 0x48, 0x89, 0xC2, 0xE9, 0, 0, 0, 0, 0x48, 0x87, 0xCA, 0x48, 0xB8}; memcpy(a, ah, sizeof(ah));
     const u64 ga = reinterpret_cast<u64>(&gameAlloc); memcpy(a + sizeof(ah), &ga, 8); a[sizeof(ah) + 8] = 0xFF; a[sizeof(ah) + 9] = 0xE0;
 
-    std::vector<Cost> c = {mk(RV, 50, 32, true), mk(FA, 1, 50, false), mk(FL, 1, 375, false), mk(PI, 1, 300, false), mk(0x90000000, 1, 5, false)};
+    std::vector<Cost> c = {mk(RV, 50, 32, true), mk(FA, 1, 50, false), mk(FL, 1, 375, false), mk(MA, 1, 75, true), mk(FBA, 1, 30, true), mk(GR, 1, 140, true), mk(MO, 1, 75, false), mk(FB, 1, 150, false), mk(HO_, 1, 25, false), mk(HR, 1, 25, false), mk(HA, 5, 25, false), mk(SP, 1, 150, false), mk(SR, 1, 150, false), mk(SA, 5, 15, false), mk(RA, 1, 200, false), mk(PI, 1, 300, false), mk(0x90000000, 1, 5, false)};
+    for (auto& m : melee) { c.push_back(mk(m.key, 1, m.price, false)); c.push_back(mk(m.root, 1, m.price, false)); }
     std::sort(c.begin(), c.end(), [](const Cost& x, const Cost& y) { return x.key < y.key; });
     Cost* cp = arr<Cost>(c.size()); std::copy(c.begin(), c.end(), cp); u8* cdb = arr<u8>(256); *reinterpret_cast<H*>(cdb + 0x30) = {reinterpret_cast<u64>(cp), static_cast<u16>(c.size()), static_cast<u16>(c.size()), 0}; at<u64>(0xABB9AA8) = reinterpret_cast<u64>(cdb);
-    u8* idb = arr<u8>(256); u8* rows = arr<u8>(3 * 0x68); const u32 ids[3] = {FA, RV, CA}; const int mx[3] = {6, 60, 12};
-    for (int i = 0; i < 3; i++) { u8* r = rows + i * 0x68; *reinterpret_cast<u32*>(r) = ids[i]; *reinterpret_cast<u32*>(r + 16) = ids[i]; Lim* l = arr<Lim>(2); l[0] = {0, 0xD7E2D44A, 0}; l[1] = {mx[i], 0xB0117842, 0}; *reinterpret_cast<H*>(r + 0x48) = {reinterpret_cast<u64>(l), 2, 2, 0}; }
-    *reinterpret_cast<H*>(idb + 0x58) = {reinterpret_cast<u64>(rows), 3, 3, 0}; at<u64>(0xABB75A0) = reinterpret_cast<u64>(idb);
-    struct R { u32 k, p; u64 v; }; R* ur = arr<R>(64); for (u32 k : {FL, FA, CO, CA, PI, RV}) { u32 i = k & 63; while (ur[i].k) i = (i + 1) & 63; u8* b = arr<u8>(8); *b = k == PI || k == RV ? 0x0E : 0x00; ur[i] = {k, 0, reinterpret_cast<u64>(b)}; }
+    u8* idb = arr<u8>(256); u8* rows = arr<u8>(7 * 0x68); const u32 ids[7] = {FA, MA, RV, HA, SA, CA, FBA}; const int mx[7] = {6, 5, 60, 5, 10, 12, 5};
+    for (int i = 0; i < 7; i++) { u8* r = rows + i * 0x68; *reinterpret_cast<u32*>(r) = ids[i]; *reinterpret_cast<u32*>(r + 16) = ids[i]; Lim* l = arr<Lim>(2); l[0] = {0, 0xD7E2D44A, 0}; l[1] = {mx[i], 0xB0117842, 0}; *reinterpret_cast<H*>(r + 0x48) = {reinterpret_cast<u64>(l), 2, 2, 0}; }
+    *reinterpret_cast<H*>(idb + 0x58) = {reinterpret_cast<u64>(rows), 7, 7, 0}; at<u64>(0xABB75A0) = reinterpret_cast<u64>(idb);
+    struct R { u32 k, p; u64 v; }; R* ur = arr<R>(64); for (u32 k : {FL, FA, CO, CA, PI, RV, MA, FBA, MO, FB, HO_, HR, HA, SP, SR, SA, RA, melee[0].key, melee[0].root, melee[1].key, melee[1].root, melee[2].key, melee[2].root, melee[3].key, melee[3].root}) { if (k == noUnlock) continue; u32 i = k & 63; while (ur[i].k) i = (i + 1) & 63; u8* b = arr<u8>(8); *b = k == PI || k == RV ? 0x0E : 0x00; ur[i] = {k, 0, reinterpret_cast<u64>(b)}; }
     u8* udb = arr<u8>(32); *reinterpret_cast<u32*>(udb) = 64; *reinterpret_cast<u32*>(udb + 4) = 6; *reinterpret_cast<u64*>(udb + 8) = reinterpret_cast<u64>(ur); at<u64>(0xA922F90) = reinterpret_cast<u64>(udb);
     menuDb();
 }
@@ -149,6 +180,8 @@ static vise_status_t VISE_CALL ti(void*, vise_target_image_info_v1* i) { i->imag
 static vise_status_t VISE_CALL rh(void*, const vise_hook_desc_v1* d, vise_handle_t* o) {
     if (before.count(d->target_rva)) return VISE_ERR_ALREADY_REGISTERED;
     C(fnAt.count(d->target_rva)); if (memcmp(G + d->target_rva, d->expected, d->expected_len)) return VISE_ERR_NOT_FOUND;
+    if (refuseAmmoOf && d->target_rva == 0x4AB2EC0) return VISE_ERR_NOT_SUPPORTED;
+    if (refuseLocker && d->target_rva == 0x4A8B250) return VISE_ERR_NOT_SUPPORTED;
     if (refuseInner && d->target_rva == 0x4AB3470) return VISE_ERR_NOT_SUPPORTED;
     u64& s = slots[fnAt[d->target_rva]]; *d->original = reinterpret_cast<void*>(s); before[d->target_rva] = s; s = reinterpret_cast<u64>(d->detour); o->id = static_cast<decltype(o->id)>(++nextHandle); hooked[o->id] = d->target_rva; return VISE_OK;
 }
@@ -157,8 +190,12 @@ static vise_status_t VISE_CALL nat(void*, u64 h, vise_native_ctx_v1* c) {
     const u32 k = static_cast<u32>(c->args[0]); u64& r = c->returns[0]; c->return_count = 1; int n = 0;
     switch (h) {
     case 0x2E5B68EBD9A750A6: r = rootOf(k); break;
-    case 0x77CCC02E92A2AE4E: r = k == FL || k == CO; break;
-    case 0x70CEED7D1368EFE5: r = k == FL ? FA : CA; break;
+    case 0x77CCC02E92A2AE4E: r = k == FL || k == CO || k == MO || k == FB || k == HO_ || k == SP; for (auto& m : melee) r = r || k == m.key; break;
+    case 0x70CEED7D1368EFE5: r = inner<decltype(&gAmmoOf)>(0x4AB2EC0)(k); break;
+    case 0x5C09919CEC2DCB5D: C(c->args[0] == 5 && c->args[1] == 6); r = 77; break;
+    case 0xAAD84E6D43647EEB: C(k == 77 && static_cast<u32>(c->args[1]) == HO_); c->return_count = 2; c->returns[0] = ownHoming ? 3 : 0; c->returns[1] = ownHoming ? 33 : 0; break;
+    case 0xA9A929595062E985: { const u64* g = reinterpret_cast<const u64*>(c->args[2]); C(c->args[0] == 5 && c->args[1] == 6 && g[0] == 3 && g[1] == 33); r = loaded; } if (soon) { loaded = soon; soon = 0; } break;  // as in the game: the change shows a little later
+    case 0xADC7CC1D3363BC6C: { const u32 a = static_cast<u32>(c->args[3]); C(c->args[0] == 5 && c->args[1] == 6 && static_cast<u32>(c->args[2]) == HO_ && (a == RA || a == HA)); if (!stuck) soon = a; ammoSets++; c->return_count = 0; break; }
     case 0x4023EC4D016F5443: { u32* o = reinterpret_cast<u32*>(c->args[1]); o[0] = k; o[1] = 0xA9BF2F76; o[2] = 5; r = 1; break; }
     case 0x6D2FBEBBFE02252C: { Cost* q = cost(k); r = q ? q->v.n : 0; break; }
     case 0x8A50F6947A775EB4: case 0x49FBF18A3B499F38: case 0xF79734D90E203BC7: { u8* b = unlockByte(k); r = b && (*b & 0x0E) == 0x0E; break; }
@@ -167,8 +204,8 @@ static vise_status_t VISE_CALL nat(void*, u64 h, vise_native_ctx_v1* c) {
     case 0x5649534554585354: texts[k] = reinterpret_cast<const char*>(c->args[1]); r = 1; break;
     case 0x5649534549435354: visePrice[k] = static_cast<u32>(c->args[1]); r = 1; break;
     case 0x6471F11FF69D8A77: c->return_count = 2; c->returns[0] = 5; c->returns[1] = 6; break;
-    case 0x770BD74372134FD0: r = own[static_cast<u32>(c->args[2]) == CO]; break;
-    case 0xAA86B93EC62DDFCE: r = static_cast<u64>(ammoCount); break;
+    case 0x770BD74372134FD0: { for (auto& m : melee) if (static_cast<u32>(c->args[2]) == m.key) { r = ownMelee; return VISE_OK; } const u32 w = static_cast<u32>(c->args[2]); r = w == CO ? own[1] : w == HO_ ? ownHoming : w == FL && own[0]; break; }
+    case 0xAA86B93EC62DDFCE: { const u32 a = static_cast<u32>(c->args[2]); r = static_cast<u64>(a == HA ? homingRockets : a == RA ? rpgRockets : ammoCount); break; }
     case 0x1D895AB517F1AF41: r = static_cast<u64>(limit(k)); break;
     case 0x8CB2BC12796D1755: *reinterpret_cast<int32_t*>(c->args[2]) = 18; r = 1; break;
     case 0x15769D055C723003: r = 1; break;
@@ -212,8 +249,34 @@ static void checkLocker(bool flare) {
     const Menu* m = onPage(lockerNode, CO); C(m && m->tag == TAG && !m->pres && !m->group && sourceNode(CO, lockerSource) == NP);
     m = onPage(lockerNode, FL); C(!!m == flare && sourceNode(FL, lockerSource) == (flare ? NP : 0)); if (m) C(m->tag == TAG && !m->flags && !m->pres && !m->other && !m->group);
     m = onPage(lockerNode, PI); C(m && m->pres == 0x782D43DB && m->group == 0xF7B7206A);
-    C(page(lockerNode).size() == (flare ? 10u : 9u) && lockerSource->n == (flare ? 10 : 9) && !onPage(lockerNode, FA) && !sourceNode(FA, lockerSource));
+    C(page(lockerNode).size() == (flare ? 10u : 9u) && lockerSource->n == (flare ? 18 : 17) && !onPage(lockerNode, FA) && !sourceNode(FA, lockerSource));
 }
+static void checkThrown(u32 w, u32 k, u32 amount, int most) {
+    Cost* a = cost(k); C(a && a->v.n == 2); Var* v = reinterpret_cast<Var*>(a->v.ptr); C(v[0].id == FREE && v[0].pack == 1 && !v[0].cur.n && v[1].id == SHOP && v[1].pack == 1 && v[1].cur.n == 1);
+    Cur* c = reinterpret_cast<Cur*>(v[1].cur.ptr); C(c->id == CASH && c->amount == amount && limit(k) == most);
+    const Menu* m = onPage(thrownNode, k); C(m && m->tag == TAG && !m->pres && !m->group && sourceNode(k) == NT && *unlockByte(k) == 0x0E);
+    // Without one of them the shop buys the weapon itself first: it must be unlocked and cost what the tile says.
+    a = cost(w); C(a && a->v.n == 1 && *unlockByte(w) == 0x0E); v = reinterpret_cast<Var*>(a->v.ptr); c = reinterpret_cast<Cur*>(v->cur.ptr); C(v->id == SHOP && v->pack == 1 && c->id == CASH && c->amount == amount);
+    C(!sourceNode(w) && !onPage(pistolNode, w) && !onPage(ammoNode, k) && !sourceNode(w, lockerSource) && rootOf(w) == 0);  // the weapon itself: the shop hands it over
+    C(onPage(thrownNode, GR) && onPage(thrownNode, BO));
+}
+// Launchers: the shop reads price and lock from the root, so weapon and root must agree.
+static void checkLauncher(u32 w, u32 root, u32 a, u32 price, u32 packs, u32 amount, int most) {
+    for (u32 k : {w, root}) { Cost* q = cost(k); C(q && q->v.n == 1 && *unlockByte(k) == 0x0E); Var* v = reinterpret_cast<Var*>(q->v.ptr); Cur* c = reinterpret_cast<Cur*>(v->cur.ptr); C(v->id == SHOP && v->pack == 1 && c->id == CASH && c->amount == price); }
+    C(rootOf(w) == root); const Menu* m = onPage(launchNode, w); C(m && m->tag == TAG && m->pres == 0x782D43DB && !m->group && sourceNode(w) == NL);
+    m = onPage(lockerLaunch, w); C(m && m->tag == TAG && !m->pres && !m->group && sourceNode(w, lockerSource) == NL); m = onPage(launchNode, RP); C(m && m->group == 0xB840E53D);
+    Cost* q = cost(a); C(q && q->v.n == 2); Var* v = reinterpret_cast<Var*>(q->v.ptr); C(v[0].id == FREE && v[0].pack == 1 && v[1].id == SHOP && v[1].pack == packs && reinterpret_cast<Cur*>(v[1].cur.ptr)->amount == amount);
+    C(limit(a) == most && *unlockByte(a) == 0x0E && onPage(launchAmmoNode, a) && sourceNode(a) == NLA && !onPage(ammoNode, a) && !onPage(pistolNode, w));
+}
+// The shop asks for the homing launcher's ammo and must hear the homing rocket; the RPG and its rocket stay as they are.
+static void rpgRocketKept(bool unlocked) { Cost* q = cost(RA); C(q && q->v.n == 1); Var* v = reinterpret_cast<Var*>(q->v.ptr); C(v->pack == 1 && reinterpret_cast<Cur*>(v->cur.ptr)->amount == 200 && onPage(launchAmmoNode, RA) && sourceNode(RA) == NLA && *unlockByte(RA) == (unlocked ? 0x0E : 0) && inner<decltype(&gAmmoOf)>(0x4AB2EC0)(RP) == RA); }
+static void checkMelee(const Melee& w, u32 price) {
+    for (u32 k : {w.key, w.root}) { Cost* q = cost(k); C(q && q->v.n == 1 && *unlockByte(k) == 0x0E); Var* v = reinterpret_cast<Var*>(q->v.ptr); C(v->id == SHOP && v->pack == 1 && reinterpret_cast<Cur*>(v->cur.ptr)->amount == price); }
+    const Menu* m = onPage(meleeNode, w.key); C(m && m->tag == TAG && !m->pres && !m->group && sourceNode(w.key) == NM && !onPage(pistolNode, w.key));
+    m = onPage(lockerMelee, w.key); C(m && m->tag == TAG && !m->pres && !m->group && sourceNode(w.key, lockerSource) == NLM && rootOf(w.key) == w.root);
+}
+static void noLauncher(u32 w) { C(!onPage(launchNode, w) && !onPage(lockerLaunch, w) && !sourceNode(w) && !sourceNode(w, lockerSource)); }
+static void notThrown(u32 k) { C(!onPage(thrownNode, k) && !sourceNode(k) && limit(k) == 5 && (k == noUnlock || !*unlockByte(k))); }
 static u32 flarePrice() { Cost* w = cost(FL); C(w->v.n == 1); Var* v = reinterpret_cast<Var*>(w->v.ptr); C(v->id == SHOP && v->pack == 1); return reinterpret_cast<Cur*>(v->cur.ptr)->amount; }
 static void untouched(u32 k, u32 a) { C(!sourceNode(k) && !sourceNode(a) && !onPage(pistolNode, k) && !onPage(ammoNode, a) && rootOf(k) == 0); }
 static void put(const std::string& p) { FILE* f = nullptr; C(!fopen_s(&f, p.c_str(), "wb") && f); fclose(f); }
@@ -238,22 +301,24 @@ int main(int argc, char** argv) {
     {   // defaults
         world(); Plugin p = load(from, to, nullptr); run(4); C(has("stopped") == 0 && has("left out") == 0);
         checkGun(CO); checkGun(FL); checkLocker(true); checkAmmo(CA, 4, 20, 36); checkAmmo(FA, 1, 50, 18); C(flarePrice() == 375 && visePrice.size() == 1 && visePrice[CO] == 450);
-        C(source->n == 95 && page(pistolNode).size() == 10 && page(ammoNode).size() == 11 && !texts[FA].empty() && !texts[CA].empty());
+        checkLauncher(HO_, HR, HA, 22000, 1, 400, 5); checkLauncher(SP, SR, SA, 150, 1, 3, 10); rpgRocketKept(false); C(inner<decltype(&gAmmoOf)>(0x4AB2EC0)(HO_) == HA); C(page(launchAmmoNode).size() == 3);
+        checkThrown(MO, MA, 75, 5); checkThrown(FB, FBA, 30, 5); C(page(thrownNode).size() == 4);
+        C(source->n == 104 && page(pistolNode).size() == 10 && page(ammoNode).size() == 11 && !texts[FA].empty() && !texts[CA].empty());
         for (int s = 0; s < 4; s++) {  // every mix of owned weapons
             own[0] = s & 1; own[1] = (s & 2) != 0; run(1);
             C(rootOf(FL) == (own[0] ? 0 : FL) && rootOf(CO) == (own[1] ? 0 : CO) && rootOf(PI) == 0xB4728725 && rootOf(W1) == 0xD01BFE8C);
             C(shopSeesOwned(0, FL) == own[0] && shopSeesOwned(1, CO) == own[1]);
         }
-        const size_t lines = L.size(); run(20); C(L.size() == lines && source->n == 95);
+        const size_t lines = L.size(); run(20); C(L.size() == lines && source->n == 104);
         ammoCount = 7; run(1); C(has("Flare Gun: ammo 0 -> 7") == 1 && has("Coil Shocker: ammo 0 -> 7") == 1);
-        menuDb(); run(3); checkGun(CO); checkGun(FL); checkLocker(true); C(source->n == 95 && page(ammoNode).size() == 11); drop(p); puts("ok defaults");
+        menuDb(); run(3); checkGun(CO); checkGun(FL); checkLocker(true); checkLauncher(HO_, HR, HA, 22000, 1, 400, 5); checkLauncher(SP, SR, SA, 150, 1, 3, 10); checkThrown(MO, MA, 75, 5); checkThrown(FB, FBA, 30, 5); C(source->n == 104 && page(ammoNode).size() == 11); drop(p); puts("ok defaults");
     }
     {   // game start: the item database comes before any tick, and a save right after it must meet the high limits
         world(); u64& db = at<u64>(0xABB75A0); u64 res[2] = {db, 0}; db = 0; cutFlare = cutCoil = 0; Plugin p = load(from, to, nullptr);
         const auto mount = [&](u64 loader) { commit(loader, 0xC58); return reinterpret_cast<bool (*)(u8*, u64*)>(G + 0x58A5DF0)(G + loader, res); };
         C(mount(0xABB75A8) && !db); db = res[0]; C(limit(FA) == 6 && limit(CA) == 12); db = 0;  // another database: hands off
         C(mount(0xABB6950) && db == res[0]); C(cutFlare == 18 && cutCoil == 36 && limit(RV) == 60);
-        run(4); checkAmmo(CA, 4, 20, 36); checkAmmo(FA, 1, 50, 18); C(has("carry limit") == 4 && has("before the save") == 2 && has("stopped") == 0);
+        run(4); checkAmmo(CA, 4, 20, 36); checkAmmo(FA, 1, 50, 18); C(has("carry limit") == 6 && has("before the save") == 2 && has("stopped") == 0);
         C(mount(0xABB6950)); run(2); C(limit(FA) == 18 && limit(CA) == 36); drop(p); puts("ok early limit");
     }
     {   // an unexpected limit is left alone, early too
@@ -263,9 +328,9 @@ int main(int argc, char** argv) {
     {   // a different start of that function: the limits come with the first tick as before
         world(); G[0x58A5DF0] ^= 1; Plugin p = load(from, to, nullptr); run(4); C(limit(FA) == 18 && limit(CA) == 36 && has("cut down") == 1 && has("stopped") == 0); drop(p); puts("ok no early hook");
     }
-    {   // a different weapon locker costs only the locker
+    {   // a different pistol page in the weapon locker costs only that page
         world(); *reinterpret_cast<u32*>(lockerNode) = 1; Plugin p = load(from, to, nullptr); run(10); checkGun(CO); checkGun(FL);
-        C(has("weapon locker") == 1 && has("stopped") == 0 && !sourceNode(FL, lockerSource) && lockerSource->n == 9); drop(p); puts("ok other locker");
+        C(has("pistol page left alone") == 1 && has("stopped") == 0 && !sourceNode(FL, lockerSource) && lockerSource->n == 17 && onPage(lockerLaunch, HO_)); drop(p); puts("ok other locker");
     }
     {   // settings of each weapon stay apart
         world(); Plugin p = load(from, to, "[coil_shocker]\r\nprice=500\r\nammo_pack=5\r\nammo_price=30\r\nammo_max=48\r\nammo_name=A\r\n[flare_gun]\r\nprice=999\r\nammo_pack=2\r\nammo_price=70\r\nammo_max=30\r\nammo_name=B\r\n"); run(4);
@@ -273,16 +338,62 @@ int main(int argc, char** argv) {
     }
     for (int off = 0; off < 2; off++) {  // one weapon switched off: the game keeps its own data for it
         world(); Plugin p = load(from, to, off ? "[flare_gun]\r\nenabled=0\r\n" : "[coil_shocker]\r\nenabled=0\r\n"); run(4);
-        untouched(off ? FL : CO, off ? FA : CA); checkGun(off ? CO : FL); checkLocker(!off); C(source->n == 93 && limit(off ? FA : CA) == (off ? 6 : 12)); own[0] = own[1] = true; run(1);
+        untouched(off ? FL : CO, off ? FA : CA); checkGun(off ? CO : FL); checkLocker(!off); C(source->n == 102 && limit(off ? FA : CA) == (off ? 6 : 12)); own[0] = own[1] = true; run(1);
         C(shopSeesOwned(0, FL) == !off && shopSeesOwned(1, CO) == !!off); drop(p); printf("ok switched off %d\n", off);
     }
     {   // a changed game price drops only that weapon
         world(); reinterpret_cast<Cur*>(reinterpret_cast<Var*>(cost(FA)->v.ptr)->cur.ptr)->amount = 51; Plugin p = load(from, to, nullptr); run(4);
         C(has("Flare Gun left out") == 1 && has("stopped") == 0); untouched(FL, FA); checkGun(CO); checkAmmo(CA, 4, 20, 36); drop(p); puts("ok one left out");
     }
+    {   // the homing launcher takes homing rockets only, with or without some in the pocket
+        world(); Plugin p = load(from, to, nullptr); run(4); C(!ammoSets); rpgRockets = 1; ownHoming = true; run(1); C(loaded == HA && has("loads homing rockets") == 1);
+        const int sets = ammoSets; homingRockets = 3; run(5); C(ammoSets == sets); loaded = RA; homingRockets = 2; run(1); C(loaded == HA);
+        homingRockets = 0; loaded = RA; run(1); C(loaded == HA && has("does not load") == 0 && has("loads homing rockets") == 1);
+        ownHoming = false; run(1); loaded = RA; ownHoming = true; run(1); C(loaded == HA); drop(p);
+        world(); stuck = true; p = load(from, to, nullptr); run(4); ownHoming = true; run(20); C(loaded == RA && ammoSets == 8 && has("does not load") == 1 && has("loads homing rockets") == 0);  // gives up
+        homingRockets = 1; stuck = false; run(1); C(loaded == HA); drop(p); puts("ok homing rockets");
+        world(); refuseAmmoOf = true; p = load(from, to, nullptr); run(4); C(has("stopped") == 0 && has("left out") == 0 && *unlockByte(RA) == 0x0E); checkLauncher(HO_, HR, HA, 22000, 1, 400, 5); refuseAmmoOf = false; drop(p);
+        world(); p = load(from, to, "[homing_launcher]\r\nenabled=0\r\n"); run(4); C(inner<decltype(&gAmmoOf)>(0x4AB2EC0)(HO_) == RA); noLauncher(HO_); drop(p); puts("ok homing fallback");
+    }
+    {   // melee: no ammo at all; settings, one off, another page
+        world(); Plugin p = load(from, to, nullptr); run(4); for (auto& m : melee) checkMelee(m, m.price); C(!sourceNode(0) && !onPage(ammoNode, 0) && page(meleeNode).size() == 6 && page(lockerMelee).size() == 5 && has("left out") == 0);
+        ownMelee = true; run(2); C(has("Machete: owned") == 1 && has("Pool Cue: owned") == 1 && has("can be put away") == 4); for (auto& m : melee) C(*slotOf(m.key) == STOW && *flagOf(m.key) == 0x100); C(*slotOf(ST) == STOW && *flagOf(ST) == 0x100); const size_t lines = L.size(); run(10); C(L.size() == lines); drop(p);
+        world(); p = load(from, to, "[machete]\r\nprice=80\r\n[pool_cue]\r\nenabled=0\r\n"); run(4); checkMelee(melee[2], 80); checkMelee(melee[0], 50); C(!onPage(meleeNode, melee[3].key) && !sourceNode(melee[3].key) && !*unlockByte(melee[3].key)); drop(p);
+        world(); *reinterpret_cast<u32*>(meleeNode) = 1; p = load(from, to, nullptr); run(4); C(has("left out") == 4 && has("stopped") == 0 && !sourceNode(melee[0].key)); checkGun(FL); checkLauncher(HO_, HR, HA, 22000, 1, 400, 5); drop(p); puts("ok melee");
+        world(); p = load(from, to, "[baseball_bat]\r\nstowable=0\r\n[machete]\r\nstowable=0\r\n"); run(4); C(*slotOf(melee[2].key) == HAND && *flagOf(melee[2].key) == 0x102 && *flagOf(melee[0].key) == 0x102 && *flagOf(melee[1].key) == 0x100); checkMelee(melee[2], 50); drop(p);
+        world(); *slotOf(melee[2].key) = 0x55; *flagOf(melee[3].key) = 0x100; p = load(from, to, nullptr); run(4); C(*slotOf(melee[2].key) == 0x55 && *flagOf(melee[2].key) == 0x102 && *slotOf(melee[3].key) == HAND && has("cannot be put away") == 2 && has("left out") == 0); checkMelee(melee[2], 50); drop(p);
+        world(); specs.erase(ST); p = load(from, to, nullptr); run(4); C(*flagOf(melee[0].key) == 0x102 && has("left out") == 0 && has("stopped") == 0); checkMelee(melee[0], 50); drop(p); puts("ok put away");
+        world(); p = load(from, to, nullptr); run(4); C(carried(0x3D4) == 5 && carried(0x3D8) == 1 && carried(0x3CC) == 2 && has("melee weapons to carry: 1 -> 5") == 1); carried(0x3D4) = 1; run(1); C(carried(0x3D4) == 5); drop(p);
+        world(); p = load(from, to, "[melee]\r\ncarry=3\r\n"); run(4); C(carried(0x3D4) == 3); drop(p); world(); p = load(from, to, "[melee]\r\ncarry=1\r\n"); run(4); C(carried(0x3D4) == 1 && has("to carry") == 0); drop(p);
+        world(); carried(0x3D8) = 7; p = load(from, to, nullptr); run(4); C(carried(0x3D4) == 1 && has("melee limit left alone") == 1 && has("stopped") == 0); drop(p);
+        world(); carried(8) = 78; p = load(from, to, nullptr); run(4); C(carried(0x3D4) == 1 && has("melee limit left alone") == 1); drop(p); world(); u8* const kept = inventory; inventory = nullptr; p = load(from, to, nullptr); run(20); C(has("no inventory found") == 1 && has("stopped") == 0); inventory = kept; drop(p); puts("ok melee limit");
+        // The weapon locker: only the melee question right after its opening question is answered with no, so nothing else is put down.
+        const auto isMelee = [](u32 k) { return script(0x4A8B250, {k}) != 0; }; const auto opens = [] { return script(0x4A8B730, {5, 6, 0}) != 0; };
+        world(); p = load(from, to, nullptr); run(4); C(isMelee(ST) && isMelee(melee[0].key) && !isMelee(PI)); C(!opens() && !isMelee(ST) && isMelee(ST)); C(!opens() && !isMelee(melee[2].key) && isMelee(melee[2].key));
+        C(!opens()); Sleep(60); C(isMelee(ST)); selectionOff = true; C(opens() && isMelee(ST)); drop(p);
+        world(); p = load(from, to, "[melee]\r\ncarry=1\r\n"); run(4); C(!opens() && isMelee(ST)); drop(p);
+        world(); refuseLocker = true; p = load(from, to, nullptr); run(4); C(!opens() && isMelee(ST) && has("stopped") == 0 && has("locker takes one melee") == 1 && carried(0x3D4) == 5); drop(p); refuseLocker = false; puts("ok locker melee");
+    }
+    {   // launchers: settings, one off, another page, another root
+        world(); Plugin p = load(from, to, "[homing_launcher]\r\nprice=30000\r\nammo_pack=2\r\nammo_price=450\r\nammo_max=8\r\n[speargun]\r\nenabled=0\r\n"); run(4);
+        checkLauncher(HO_, HR, HA, 30000, 2, 450, 8); noLauncher(SP); C(!sourceNode(SA) && limit(SA) == 10 && !*unlockByte(SP) && !*unlockByte(SR)); drop(p);
+        world(); *reinterpret_cast<u32*>(launchNode) = 1; p = load(from, to, nullptr); run(4); C(has("left out") == 2 && has("stopped") == 0 && !sourceNode(HO_) && !sourceNode(SP) && !sourceNode(SA)); checkGun(FL); checkThrown(MO, MA, 75, 5); drop(p);
+        world(); *reinterpret_cast<u32*>(lockerLaunch) = 1; p = load(from, to, nullptr); run(4); C(has("stopped") == 0 && onPage(launchNode, HO_) && !sourceNode(HO_, lockerSource) && onPage(lockerNode, FL)); drop(p);
+        oddRoot = true; world(); p = load(from, to, nullptr); run(4); C(has("Speargun left out") == 1 && has("stopped") == 0); noLauncher(SP); checkLauncher(HO_, HR, HA, 22000, 1, 400, 5); drop(p); oddRoot = false; puts("ok launchers");
+    }
+    {   // thrown weapons: own price and limit, one of them off
+        world(); Plugin p = load(from, to, "[molotov]\r\nprice=99\r\nammo_max=9\r\n[flash_grenade]\r\nenabled=0\r\n"); run(4);
+        checkThrown(MO, MA, 99, 9); notThrown(FBA); C(limit(RV) == 60 && page(thrownNode).size() == 3 && has("stopped") == 0); checkGun(FL); drop(p); puts("ok thrown settings");
+    }
+    {   // a changed game price, a missing unlock record or another page costs only the thrown weapons concerned
+        world(); reinterpret_cast<Cur*>(reinterpret_cast<Var*>(cost(MA)->v.ptr)[1].cur.ptr)->amount = 76; Plugin p = load(from, to, nullptr); run(4);
+        C(has("Molotov left out") == 1); notThrown(MA); checkThrown(FB, FBA, 30, 5); checkGun(FL); checkGun(CO); drop(p);
+        noUnlock = MA; world(); p = load(from, to, nullptr); run(4); C(has("Molotov left out") == 1); notThrown(MA); checkThrown(FB, FBA, 30, 5); checkGun(FL); drop(p); noUnlock = 0;
+        world(); *reinterpret_cast<u32*>(thrownNode) = 1; p = load(from, to, nullptr); run(4); C(has("left out") == 2 && has("stopped") == 0 && !sourceNode(MA) && !sourceNode(FBA) && page(thrownNode).size() == 2); checkGun(FL); checkGun(CO); drop(p); puts("ok thrown left out");
+    }
     for (int bad = 0; bad < 2; bad++) {  // hooks impossible: stop before changing anything
         world(); refuseInner = bad; if (!bad) G[0x3EA83F0] ^= 1; Plugin p = load(from, to, nullptr); run(4); if (!bad) G[0x3EA83F0] ^= 1;
-        C(has("stopped") == 1 && hooked.empty() && source->n == 91 && limit(FA) == 6 && limit(CA) == 12); untouched(FL, FA); untouched(CO, CA); drop(p); printf("ok hooks refused %d\n", bad);
+        C(has("stopped") == 1 && hooked.empty() && source->n == 91 && limit(FA) == 6 && limit(CA) == 12); untouched(FL, FA); untouched(CO, CA); notThrown(MA); notThrown(FBA); drop(p); printf("ok hooks refused %d\n", bad);
     }
     for (const char* old : {"coil-shocker.asi", "coil-shocker-root.asi", "flare-gun.asi"}) {  // beside a predecessor
         world(); put(dir + old); C(CopyFileA(from.c_str(), to.c_str(), FALSE)); HMODULE m = LoadLibraryA(to.c_str()); C(m); vise_plugin_info_v1 info{};
@@ -297,7 +408,7 @@ int main(int argc, char** argv) {
         frame(); C(shown.empty() && !boxes);  // still loading
         run(1); frame(); C(boxes && shown.find("Special Weapons Buyable is switched off") != std::string::npos && shown.find("\n" + full + "coil-shocker.asi\n" + full + "flare-gun.asi\n") != std::string::npos && has(full.c_str()) == 0);
         C(shown.find("coil-shocker-root.asi") == std::string::npos); run(20); frame(); C(boxes); run(60); frame(); C(shown.empty() && !boxes);
-        C(hooked.empty() && source->n == 91 && limit(FA) == 6); untouched(FL, FA); untouched(CO, CA); drop(p); C(!hud);
+        C(hooked.empty() && source->n == 91 && limit(FA) == 6); untouched(FL, FA); untouched(CO, CA); notThrown(MA); notThrown(FBA); drop(p); C(!hud);
         DeleteFileA((dir + "coil-shocker.asi").c_str()); DeleteFileA((dir + "flare-gun.asi").c_str());
         world(); Plugin q = load(from, to, nullptr); C(!hud); run(4); checkGun(FL); drop(q); puts("ok notice");  // clean folder: no notice
         HO = host();
