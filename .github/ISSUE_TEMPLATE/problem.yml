@@ -1,0 +1,110 @@
+name: Problem report
+description: Weapons are missing, something does not work, or the game crashes
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check [Install](https://github.com/Solilord/special-weapons-buyable#-install) and [Known limits](https://github.com/Solilord/special-weapons-buyable#-known-limits) first. English or German is fine.
+
+  - type: input
+    id: mod-version
+    attributes:
+      label: Mod version
+      description: "`vise.log` shows it: `Special Weapons Buyable ... loaded`. Please do not write \"latest\"."
+      placeholder: "1.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: runner
+    attributes:
+      label: Runner and its version
+      placeholder: "Anachronic 1.0.3, Larp More Better, ..."
+    validations:
+      required: true
+
+  - type: input
+    id: vise-version
+    attributes:
+      label: VISE version
+      description: "At the top of `vise.log`, after `version=`."
+      placeholder: "0.9.10"
+    validations:
+      required: true
+
+  - type: input
+    id: game-version
+    attributes:
+      label: Game version
+      description: The mod supports only 1.0.2.1 and switches itself off on any other version.
+      placeholder: "1.0.2.1"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is the problem?
+      description: What happens, and what did you expect? Name the weapon if it is about a certain one.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be reproduced?
+      description: Every step from starting the game. Does it happen every time? If it is about a shop, which one (place on the map)?
+      placeholder: |
+        1. Start the game and load a save
+        2. Go to the gun shop in ...
+        3. Open the page ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: other-mods
+    attributes:
+      label: Other plugins and mods
+      description: List everything in `plugins` and `mods`. Do other VISE plugins work? Does the problem remain without the other mods? Write "none" if this is the only one.
+    validations:
+      required: true
+
+  - type: upload
+    id: log
+    attributes:
+      label: vise.log
+      description: |
+        Required. Cause the problem, close the game, then upload the whole `vise.log` before you start the game again. It is next to your runner's `.exe`, usually in `bin`.
+        The log is public here and can contain your Windows user name in folder paths. Replace it with a text editor first if you do not want that.
+    validations:
+      required: true
+      accept: ".log,.txt,.zip"
+
+  - type: textarea
+    id: settings
+    attributes:
+      label: Changed settings
+      description: Only if you changed `special-weapons-buyable.ini`. Paste its content here.
+      render: ini
+
+  - type: upload
+    id: screenshots
+    attributes:
+      label: Screenshots or video
+      description: Optional. For shop problems, show the shop page where the weapon should be.
+    validations:
+      required: false
+      accept: ".png,.jpg,.jpeg,.webp,.mp4,.webm"
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: The log is from the session in which the problem happened.
+          required: true
+        - label: "`coil-shocker.asi` and `flare-gun.asi` are not in the `plugins` folder."
+          required: true
+        - label: I attached no game files and no save files.
+          required: true

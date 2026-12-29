@@ -143,7 +143,7 @@ Close the game and delete `special-weapons-buyable.asi` and `special-weapons-buy
 
 ## <img src="docs/icons/problems.svg" alt="" width="22"> Problems
 
-Look for lines with `[SpecialWeapons]` in `vise.log` and include them in your report, along with your VISE version and runner. Check the log for personal paths before you post it.
+Please use the [problem report form](https://github.com/Solilord/special-weapons-buyable/issues/new?template=problem.yml). It asks for your runner, the versions and the whole `vise.log`. Lines with `[SpecialWeapons]` come from this mod. Check the log for personal paths before you post it.
 
 ## <img src="docs/icons/build.svg" alt="" width="22"> Build
 
