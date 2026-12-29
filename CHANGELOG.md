@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.2.0
+
+Twelve more weapons, and a fix for melee weapons lost after a restart.
+
+**New in the gun shop**
+
+- On the melee page: **Golf Driver**, **Golf Iron**, **Golf Wedge** and **Golf Putter** for $150 each, **Mini Golf Putter** $50 and **Tennis Racket** $15
+- On the gear page: **Gas Can** $25, **Wheee Disc** $25, **Basketball** $20, **Football** $15, **Mini Football** $25 and **Volleyball** $15
+- The Gas Can comes full, is refilled at the can itself in the shop and shows how much fuel is left
+- All of them can be put away; the game itself drops them (`stowable`)
+- The game calls every golf club the same, so each has its own name (`name`)
+
+**Fixed**
+
+- Bats, machete and pool cue could be gone after a full restart of the game. They now stay. Weapons that were already lost do not come back
+
+**Also**
+
+- Golf clubs and Tennis Racket are in the weapon locker too. The locker has no page for the gear
+- Each new weapon has its own section in the settings and can be switched off. An old `.ini` still works, missing sections use the defaults
+
 ## 1.1.1
 
 - Fixed: on runners with a larger game image, such as Tequila, the mod switched itself off and no weapons appeared in the shop. Confirmed by a user on Tequila 0.8.2

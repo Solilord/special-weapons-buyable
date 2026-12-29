@@ -20,25 +20,37 @@ These weapons are already in the game, but the shops do not offer them. This mod
 |---|---|---|---|
 | Coil Shocker (stun gun) | $450 | 4 rounds for $20 | 36 (the game allows only 12) |
 | Flare Gun (Arras) | $375 | 1 flare for $50 | 18 (the game allows only 6) |
-| Homing Launcher **(new)** | $22,000 | 1 homing rocket for $400 | 5 |
-| Speargun (Arras) **(new)** | $150 | 1 spear for $3 | 10 |
-| Molotov **(new)** | $75 each | | 5 |
-| Flash Grenade **(new)** | $30 each | | 5 |
-| Baseball Bat **(new)** | $50 | | |
-| Aluminum Bat **(new)** | $25 | | |
-| Machete **(new)** | $50 | | |
-| Pool Cue **(new)** | $50 | | |
+| Homing Launcher | $22,000 | 1 homing rocket for $400 | 5 |
+| Speargun (Arras) | $150 | 1 spear for $3 | 10 |
+| Molotov | $75 each | | 5 |
+| Flash Grenade | $30 each | | 5 |
+| Baseball Bat | $50 | | |
+| Aluminum Bat | $25 | | |
+| Machete | $50 | | |
+| Pool Cue | $50 | | |
+| Golf Driver, Iron, Wedge and Putter **(new)** | $150 each | | |
+| Mini Golf Putter **(new)** | $50 | | |
+| Tennis Racket **(new)** | $15 | | |
+| Gas Can **(new)** | $25 | a third of a can for $5 | one full can |
+| Wheee Disc **(new)** | $25 | | |
+| Basketball **(new)** | $20 | | |
+| Football **(new)** | $15 | | |
+| Mini Football **(new)** | $25 | | |
+| Volleyball **(new)** | $15 | | |
 
-Carry limits include the magazine. All prices and limits can be changed, see [Settings](#-settings). More weapons are planned, each only after a test in the game.
+Carry limits include the magazine. All prices and limits can be changed, see [Settings](#-settings).
+
+**Planned next:** non-lethal ammo, starting with rubber rounds for the pistol. Not tested yet, so there is no date.
 
 ## <img src="docs/icons/features.svg" alt="" width="22"> Features
 
 - **Native purchase:** uses the game's own shop menu, with weapon picture, stats and price
-- Every weapon on the shop page where it belongs: pistols, launchers, grenades or melee
+- Every weapon on the shop page where it belongs: pistols, launchers, grenades, melee or gear
 - Ammo in the shop. A new Coil Shocker or Flare Gun comes with some ammo
 - Higher carry limits for the Coil Shocker and the Flare Gun that survive a full restart of the game
-- All weapons in the weapon locker
-- **Melee weapons you can keep:** the game drops bats, machete and pool cue when you put them away. With this mod they stay with you
+- All weapons in the weapon locker, except the gas can, the disc and the balls: the locker has no page for those
+- **Gas Can:** comes full, is refilled at the can itself in the shop and shows how much fuel is left
+- **Melee weapons you can keep:** the game drops bats, machete, pool cue, golf clubs and tennis racket when you put them away. With this mod they stay with you. The same goes for the gas can, the disc and the balls
 - **Several melee weapons at once:** switch between them in the weapon wheel, and equip or unequip each one in the weapon locker. The game allows only one. They are still there after a full restart of the game
 - Each weapon can be switched off on its own
 - One plugin file, one settings file
@@ -114,27 +126,29 @@ Open `special-weapons-buyable.ini` with a text editor and restart the game after
 |---|---|---|
 | `enabled` | all weapons | 1 = sold in the gun shop, 0 = off |
 | `price` | all weapons | price of the weapon, for Molotov and Flash Grenade the price per piece |
-| `ammo_pack` | Coil Shocker, Flare Gun, Homing Launcher, Speargun | rounds per pack, from 1 up to the game's own carry limit |
-| `ammo_price` | the same four | price per pack |
-| `ammo_max` | the same four, Molotov, Flash Grenade | most you can carry, from the game's own limit up to 999 |
+| `ammo_pack` | Coil Shocker, Flare Gun, Homing Launcher, Speargun, Gas Can | rounds per pack, from 1 up to the game's own carry limit |
+| `ammo_price` | the same five | price per pack. For the Gas Can 1000 is a full can |
+| `ammo_max` | Coil Shocker, Flare Gun, Homing Launcher, Speargun, Molotov, Flash Grenade | most you can carry, from the game's own limit up to 999 |
 | `ammo_name` | all with ammo | name in the shop, used only if the game has none |
-| `stowable` | Baseball Bat, Aluminum Bat, Machete, Pool Cue | 1 = put away like a knife, 0 = dropped as the game does it |
+| `stowable` | melee weapons, golf clubs, Tennis Racket, Gas Can, Wheee Disc, balls | 1 = put away like a knife, 0 = dropped as the game does it |
+| `name` | golf clubs | name in the shop, the game calls them all the same |
 | `carry` | section `[melee]` | how many melee weapons you can carry, 1 to 10. 1 = as in the game, also in the weapon locker |
 
-The sections are `[coil_shocker]`, `[flare_gun]`, `[molotov]`, `[flash_grenade]`, `[homing_launcher]`, `[speargun]`, `[melee]`, `[baseball_bat]`, `[aluminum_bat]`, `[machete]` and `[pool_cue]`. The defaults are in the file.
+The sections are `[coil_shocker]`, `[flare_gun]`, `[molotov]`, `[flash_grenade]`, `[homing_launcher]`, `[speargun]`, `[melee]`, `[baseball_bat]`, `[aluminum_bat]`, `[machete]`, `[pool_cue]`, `[driver]`, `[iron]`, `[wedge]`, `[putter]`, `[mini_putter]`, `[tennis_racket]`, `[gas_can]`, `[wheee_disc]`, `[basketball]`, `[football]`, `[mini_football]` and `[volleyball]`. The defaults are in the file.
 
-**Updating from 1.0.x:** your old `.ini` still works, missing sections use the defaults. To change the new weapons, take the new file and enter your own values again.
+**Updating from an older version:** your old `.ini` still works, missing sections use the defaults. To change the new weapons, take the new file and enter your own values again.
 
 ## <img src="docs/icons/limits.svg" alt="" width="22"> Known limits
 
 - The weapons of this mod cannot be customized in the shop.
 - **Homing Launcher:** the game has no name of its own for it, so the shop may show it with the name of the normal RPG. You can tell it by the price. Refill it at the launcher itself, homing rockets are not on the ammo page. On foot it picks its targets on its own and you cannot switch between them; that is how the game does it.
 - **Speargun:** the game treats it as diving gear and can take it away, for example when you get into a vehicle in the diving suit.
+- **Golf clubs:** you can place and hit a ball only once. The cause is not known.
 - Most gun shops of the game do not sell RPG, grenade launchers, machine guns and their ammo. That is not caused by this mod.
 - Not every gun shop has been tested.
 - A short stutter can occur while the game loads.
 - With `carry=5`, the weapon locker took six melee weapons in a test. The weapon wheel has room for six.
-- Without the mod, the game's own carry limits apply again. Ammo above them is then lost when a save is loaded, and you may lose melee weapons beyond the first.
+- Without the mod, the game's own carry limits apply again. Ammo above them is then lost when a save is loaded, and you may lose melee weapons beyond the first and the gas can.
 
 ## <img src="docs/icons/uninstall.svg" alt="" width="22"> Uninstall
 
@@ -149,6 +163,27 @@ Please use the [problem report form](https://github.com/Solilord/special-weapons
 Run `build.cmd` with Visual Studio 2022 (C++ x64 tools). The result is in `build\`. `build.cmd test` also builds and runs the offline tests against a simulated game memory; they do not need the game.
 
 ## Changelog
+
+### 1.2.0
+
+Twelve more weapons, and a fix for melee weapons lost after a restart.
+
+**New in the gun shop**
+
+- On the melee page: **Golf Driver**, **Golf Iron**, **Golf Wedge** and **Golf Putter** for $150 each, **Mini Golf Putter** $50 and **Tennis Racket** $15
+- On the gear page: **Gas Can** $25, **Wheee Disc** $25, **Basketball** $20, **Football** $15, **Mini Football** $25 and **Volleyball** $15
+- The Gas Can comes full, is refilled at the can itself in the shop and shows how much fuel is left
+- All of them can be put away; the game itself drops them (`stowable`)
+- The game calls every golf club the same, so each has its own name (`name`)
+
+**Fixed**
+
+- Bats, machete and pool cue could be gone after a full restart of the game. They now stay. Weapons that were already lost do not come back
+
+**Also**
+
+- Golf clubs and Tennis Racket are in the weapon locker too. The locker has no page for the gear
+- Each new weapon has its own section in the settings and can be switched off. An old `.ini` still works, missing sections use the defaults
 
 ### 1.1.1
 
