@@ -1,0 +1,64 @@
+name: Feature request
+description: Suggest a weapon, an item or an improvement
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This mod stays close to the original game.** It sells things that are already built into the game, or adds what comes very close to that. Newly scripted features, such as new weapons or new abilities, are not planned.
+
+        Please check the [README](https://github.com/Solilord/special-weapons-buyable#readme) and the [existing issues](https://github.com/Solilord/special-weapons-buyable/issues?q=is%3Aissue) first. One request per issue. English or German is fine.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of request is it?
+      options:
+        - Weapon or item from the game
+        - Ammo
+        - Prices and settings
+        - Shop display (name, picture, page)
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: request
+    attributes:
+      label: What would you like to see?
+      description: For a weapon or an item, give its exact name in the game if you know it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: in-game
+    attributes:
+      label: Where does it exist in the game?
+      description: For weapons and items. Where can it be found, in which mission does it appear, or who carries it?
+
+  - type: textarea
+    id: reason
+    attributes:
+      label: Why would it be useful?
+      description: What is missing or annoying today? Is there already a way around it, for example in `special-weapons-buyable.ini`?
+
+  - type: upload
+    id: screenshots
+    attributes:
+      label: Screenshots or video
+      description: Optional. Helpful if you do not know the name of the weapon or item.
+    validations:
+      required: false
+      accept: ".png,.jpg,.jpeg,.webp,.mp4,.webm"
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: It is not in the mod yet, and nobody has requested it yet.
+          required: true
+        - label: It is already in the game or stays very close to it.
+          required: true
+        - label: I attached no game files and no save files.
+          required: true
