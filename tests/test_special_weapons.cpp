@@ -176,7 +176,8 @@ static void VISE_CALL lg(void*, vise_log_level_t, vise_str_view_t s) { L.emplace
 static vise_status_t VISE_CALL rt(void*, vise_tick_fn f, void*, vise_handle_t* h) { ticks[nTicks++] = f; h->id = 7; return VISE_OK; }
 static vise_status_t VISE_CALL ut(void*, vise_handle_t) { return VISE_OK; }
 static vise_status_t VISE_CALL qc(void*, vise_str_view_t, int32_t* o) { *o = 1; return VISE_OK; }
-static vise_status_t VISE_CALL ti(void*, vise_target_image_info_v1* i) { i->image_size = 184995840; i->coff_timestamp = 0x6AF783D4; i->base_address = reinterpret_cast<u64>(G); return VISE_OK; }
+static u64 imageSize = 184995840; static u32 imageStamp = 0x6AF783D4;
+static vise_status_t VISE_CALL ti(void*, vise_target_image_info_v1* i) { i->image_size = imageSize; i->coff_timestamp = imageStamp; i->base_address = reinterpret_cast<u64>(G); return VISE_OK; }
 static vise_status_t VISE_CALL rh(void*, const vise_hook_desc_v1* d, vise_handle_t* o) {
     if (before.count(d->target_rva)) return VISE_ERR_ALREADY_REGISTERED;
     C(fnAt.count(d->target_rva)); if (memcmp(G + d->target_rva, d->expected, d->expected_len)) return VISE_ERR_NOT_FOUND;
@@ -390,6 +391,16 @@ int main(int argc, char** argv) {
         C(has("Molotov left out") == 1); notThrown(MA); checkThrown(FB, FBA, 30, 5); checkGun(FL); checkGun(CO); drop(p);
         noUnlock = MA; world(); p = load(from, to, nullptr); run(4); C(has("Molotov left out") == 1); notThrown(MA); checkThrown(FB, FBA, 30, 5); checkGun(FL); drop(p); noUnlock = 0;
         world(); *reinterpret_cast<u32*>(thrownNode) = 1; p = load(from, to, nullptr); run(4); C(has("left out") == 2 && has("stopped") == 0 && !sourceNode(MA) && !sourceNode(FBA) && page(thrownNode).size() == 2); checkGun(FL); checkGun(CO); drop(p); puts("ok thrown left out");
+    }
+    {   // native runners such as Tequila append sections: larger image, same game
+        world(); imageSize = 185020416; Plugin p = load(from, to, nullptr); run(4); C(has("stopped") == 0 && has("left out") == 0 && before.count(0x58A5DF0) == 1 && has("cut down") == 0 && has("185020416") == 1); checkGun(FL); checkGun(CO); drop(p);
+        // a smaller image or another time stamp is another game: nothing is touched, and the log says what was found
+        for (int bad = 0; bad < 3; bad++) {
+            world(); imageSize = bad == 0 ? 184995839 : bad == 1 ? 184995840 : 185020416; imageStamp = bad ? 0x6AF783D5 : 0x6AF783D4; p = load(from, to, nullptr); run(4);
+            C(has("stopped: other game build") == 1 && has(std::to_string(imageSize).c_str()) == 1 && has(bad ? "6AF783D5" : "6AF783D4") == 1 && hooked.empty() && source->n == 91 && limit(FA) == 6 && limit(CA) == 12);
+            untouched(FL, FA); untouched(CO, CA); drop(p);
+        }
+        imageSize = 184995840; imageStamp = 0x6AF783D4; puts("ok image size");
     }
     for (int bad = 0; bad < 2; bad++) {  // hooks impossible: stop before changing anything
         world(); refuseInner = bad; if (!bad) G[0x3EA83F0] ^= 1; Plugin p = load(from, to, nullptr); run(4); if (!bad) G[0x3EA83F0] ^= 1;

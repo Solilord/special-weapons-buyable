@@ -954,19 +954,21 @@ bool prepare(Weapon& w) {
     return false;
 }
 
-// 1 found, 0 not there yet, -1 other build
-int findGame() {
-    vise_target_image_info_v1 img{};
+// 1 found, 0 not there yet, -1 other build. Native runners append sections of their own, so the image may be larger.
+int findGame(vise_target_image_info_v1& img) {
+    img = {};
     img.size = sizeof(img);
     if (api->target_image(api->ctx, &img) != VISE_OK || !img.base_address) return 0;
-    if (img.image_size != kImageSize || img.coff_timestamp != kImageStamp) return -1;
+    if (img.image_size < kImageSize || img.coff_timestamp != kImageStamp) return -1;
     base = static_cast<uintptr_t>(img.base_address);
+    if (img.image_size != kImageSize) log(VISE_LOG_INFO, "game image is larger than usual: %llu bytes", static_cast<unsigned long long>(img.image_size));
     return 1;
 }
 // At plugin start, before the game has loaded its databases and long before the first tick.
 void watchLoader() {
     uintptr_t db = 0;
-    const int game = findGame();
+    vise_target_image_info_v1 img;
+    const int game = findGame(img);
     if (game < 0) return;  // work() says so
     const vise_status_t s = game ? place(mountHook) : VISE_ERR_UNAVAILABLE;
     if (s != VISE_OK) log(VISE_LOG_WARN, "carry limits come late (%s): ammo above the game's own limit is cut down at game start", vise_status_name(s));
@@ -975,8 +977,13 @@ void watchLoader() {
 
 void work() {
     if (!base) {
-        const int game = findGame();
-        if (game < 0) return refuse("other game build");
+        vise_target_image_info_v1 img;
+        const int game = findGame(img);
+        if (game < 0) {
+            char why[96];
+            std::snprintf(why, sizeof(why), "other game build (%llu bytes, time stamp %08X)", static_cast<unsigned long long>(img.image_size), img.coff_timestamp);
+            return refuse(why);
+        }
         if (!game) return;
     }
     // Hooks first: without them the shop would only show the weapons as sold out.
