@@ -62,6 +62,10 @@ If the old plugin is still in the folder, this mod switches itself off. A notice
 
 ## <img src="docs/icons/screenshots.svg" alt="" width="22"> Screenshots
 
+| Baseball Bat and Aluminum Bat in the gun shop | Machete and Pool Cue in the gun shop |
+|---|---|
+| ![Baton, Baseball Bat and Aluminum Bat on the melee page of the gun shop](docs/images/bats-shop.png) | ![Aluminum Bat, Machete and Pool Cue on the melee page of the gun shop](docs/images/machete-shop.png) |
+
 | Flare Gun in the gun shop | Flare Gun stats |
 |---|---|
 | ![Flare Gun in the gun shop for $375](docs/images/flare-gun-shop.png) | ![Damage, accuracy, handling and range of the Flare Gun](docs/images/flare-gun-stats.png) |
@@ -74,7 +78,7 @@ If the old plugin is still in the folder, this mod switches itself off. A notice
 |---|---|
 | ![Coil Shocker in the gun shop for $450](docs/images/coil-shocker-shop.png) | ![Damage, accuracy, handling and range of the Coil Shocker](docs/images/coil-shocker-stats.png) |
 
-The screenshots show the German version of the game and the weapons of version 1.0. Those of the Coil Shocker were taken with the predecessor.
+The screenshots show the German version of the game. Those of the Coil Shocker were taken with the predecessor.
 
 ## <img src="docs/icons/requirements.svg" alt="" width="22"> Requirements
 
