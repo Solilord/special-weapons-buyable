@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- Fixed: on runners with a larger game image, such as Tequila, the mod switched itself off and no weapons appeared in the shop. Confirmed by a user on Tequila 0.8.2
+- Fixed: the shop could offer the Coil Shocker and the Flare Gun again after you put them away. Found and fixed by JGtm
+- If the mod switches itself off because of another game build, `vise.log` now says what it found
+
 ## 1.1.0
 
 Eight more weapons, and melee weapons you can really keep.

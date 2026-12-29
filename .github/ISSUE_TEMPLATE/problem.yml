@@ -12,7 +12,7 @@ body:
     attributes:
       label: Mod version
       description: "`vise.log` shows it: `Special Weapons Buyable ... loaded`. Please do not write \"latest\"."
-      placeholder: "1.1.0"
+      placeholder: "1.1.1"
     validations:
       required: true
 
@@ -20,7 +20,7 @@ body:
     id: runner
     attributes:
       label: Runner and its version
-      placeholder: "Anachronic 1.0.3, Larp More Better, ..."
+      placeholder: "Anachronic 1.0.3, Tequila 0.8.2, Larp More Better, ..."
     validations:
       required: true
 

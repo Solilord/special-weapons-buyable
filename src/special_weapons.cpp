@@ -40,7 +40,7 @@
 
 namespace {
 // Releases have a number only. Test builds keep the last release's number and count up: "1.1.0 build 1".
-constexpr const char* kVersion = "1.1.0";
+constexpr const char* kVersion = "1.1.1";
 
 constexpr uint32_t kPistol = 0xA0F6D6A7, kPistolRoot = 0xB4728725, kW10 = 0x241C85A2, kW10Root = 0xD01BFE8C;
 constexpr uint32_t kTemplate = 0x64356159 /* ammo_revolver */, kCostFree = 0x3B79583B, kCostShop = 0xC96FEC6B, kCash = 0x7C407083;

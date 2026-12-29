@@ -83,7 +83,7 @@ The screenshots show the German version of the game. Those of the Coil Shocker w
 ## <img src="docs/icons/requirements.svg" alt="" width="22"> Requirements
 
 - GTA VI **1.0.2.1** on PC, offline. On any other game build the plugin switches itself off.
-- **[VISE](https://github.com/letilav0/VISE) on Windows, required.** It loads the mod and has to work before you install it. Some runners already include it. Tested with VISE **0.9.10** on Anachronic 1.0.3. Newer VISE versions and other runners are untested.
+- **[VISE](https://github.com/letilav0/VISE) on Windows, required.** It loads the mod and has to work before you install it. Some runners already include it. Tested with VISE **0.9.10** on Anachronic 1.0.3. A user confirmed it with VISE 1.2.1 on Tequila 0.8.2. Other versions and runners are untested.
 
 ## <img src="docs/icons/install.svg" alt="" width="22"> Install
 
@@ -133,7 +133,6 @@ The sections are `[coil_shocker]`, `[flare_gun]`, `[molotov]`, `[flash_grenade]`
 - Most gun shops of the game do not sell RPG, grenade launchers, machine guns and their ammo. That is not caused by this mod.
 - Not every gun shop has been tested.
 - A short stutter can occur while the game loads.
-- If you put a weapon away, the shop may offer it again. Do not pay twice.
 - With `carry=5`, the weapon locker took six melee weapons in a test. The weapon wheel has room for six.
 - Without the mod, the game's own carry limits apply again. Ammo above them is then lost when a save is loaded, and you may lose melee weapons beyond the first.
 
@@ -150,6 +149,12 @@ Please use the [problem report form](https://github.com/Solilord/special-weapons
 Run `build.cmd` with Visual Studio 2022 (C++ x64 tools). The result is in `build\`. `build.cmd test` also builds and runs the offline tests against a simulated game memory; they do not need the game.
 
 ## Changelog
+
+### 1.1.1
+
+- Fixed: on runners with a larger game image, such as Tequila, the mod switched itself off and no weapons appeared in the shop. Confirmed by a user on Tequila 0.8.2
+- Fixed: the shop could offer the Coil Shocker and the Flare Gun again after you put them away. Found and fixed by JGtm
+- If the mod switches itself off because of another game build, `vise.log` now says what it found
 
 ### 1.1.0
 
