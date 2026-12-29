@@ -74,6 +74,14 @@ If the old plugin is still in the folder, this mod switches itself off. A notice
 
 ## <img src="docs/icons/screenshots.svg" alt="" width="22"> Screenshots
 
+| Golf clubs in the gun shop | Putters and Tennis Racket in the gun shop |
+|---|---|
+| ![Golf Driver, Golf Iron and Golf Wedge on the melee page of the gun shop, the wedge for $150](docs/images/golf-clubs-shop.png) | ![Golf Putter, Mini Golf Putter and Tennis Racket on the melee page of the gun shop](docs/images/tennis-racket-shop.png) |
+
+| Gas Can, Wheee Disc and Basketball in the gun shop | Football, Mini Football and Volleyball in the gun shop |
+|---|---|
+| ![Gas Can, Wheee Disc and Basketball on the gear page of the gun shop, the basketball for $20](docs/images/gas-can-basketball-shop.png) | ![Football, Mini Football and Volleyball on the gear page of the gun shop, the mini football for $25](docs/images/footballs-shop.png) |
+
 | Baseball Bat and Aluminum Bat in the gun shop | Machete and Pool Cue in the gun shop |
 |---|---|
 | ![Baton, Baseball Bat and Aluminum Bat on the melee page of the gun shop](docs/images/bats-shop.png) | ![Aluminum Bat, Machete and Pool Cue on the melee page of the gun shop](docs/images/machete-shop.png) |
