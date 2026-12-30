@@ -257,8 +257,8 @@ Twelve more weapons, and a fix for melee weapons lost after a restart.
 
 ### 1.1.1
 
-- Fixed: on runners with a larger game image, such as Tequila, the mod switched itself off and no weapons appeared in the shop. Confirmed by a user on Tequila 0.8.2
-- Fixed: the shop could offer the Coil Shocker and the Flare Gun again after you put them away. Found and fixed by JGtm
+- Fixed: on runners with a larger game image, such as Tequila, the mod switched itself off and no weapons appeared in the shop. Reported by [cobravenum898](https://github.com/cobravenum898), who also confirmed the fix on Tequila 0.8.2 ([issue 1](https://github.com/Solilord/special-weapons-buyable/issues/1))
+- Fixed: the shop could offer the Coil Shocker and the Flare Gun again after you put them away. Found and fixed by [JGtm](https://github.com/JGtm) ([issue 2](https://github.com/Solilord/special-weapons-buyable/issues/2), [pull request 3](https://github.com/Solilord/special-weapons-buyable/pull/3))
 - If the mod switches itself off because of another game build, `vise.log` now says what it found
 
 ### 1.1.0
