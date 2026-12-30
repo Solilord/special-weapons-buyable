@@ -52,7 +52,7 @@ static std::map<u64, u64> hooked;     // handle -> rva
 static std::map<u64, u64> before;     // rva -> previous slot value
 static u64 nextHandle = 100;
 static std::map<u32, u32> visePrice; static bool own[2], stored[2], rootOfFlare; static u64 invGuid[2][2] = {{1, 11}, {2, 22}};
-static bool refuseAmmoOf, ownHoming; static u32 loaded, soon; static bool stuck, ownMelee; static int32_t homingRockets, rpgRockets; static int ammoSets; static bool oddRoot; static u32 noUnlock; static int32_t ammoCount; static int refuseInner;
+static bool refuseAmmoOf, ownHoming; static u32 loaded, soon; static bool stuck, ownMelee; static int32_t homingRockets, rpgRockets; static int ammoSets; static bool oddRoot; static u32 noUnlock; static int32_t ammoCount; static int refuseInner; static u32 slotMaxForced; static bool noHooks;
 static std::map<u32, std::string> texts;
 static vise_tick_fn ticks[4]; static int nTicks;
 
@@ -90,7 +90,8 @@ static int who(const u64* g) { for (int i = 0; i < 2; i++) if (g && (own[i] || s
 static int32_t gCount(u32, const u64*, u32) { return 0; }
 static bool gEntry(u32, const u64*, u32, u32, void*) { return false; }
 static bool gInUse(u32, const u64*) { return false; }
-static bool gGet(u32, const u64* g, void* o) { if (g && g[1] == 7 && g[0] >= 100 && g[0] < 100 + TOYS && ownToy[g[0] - 100]) { Item d{}; d.item = toys[g[0] - 100].key; memcpy(o, &d, sizeof(d)); return true; } const int i = who(g); if (i < 0) return false; Item d{}; d.item = i ? CO : FL; memcpy(o, &d, sizeof(d)); return true; }
+static u32 bagKey(const u64* g) { return g && g[1] == 8 ? g[0] == 1 ? ST : g[0] == 2 ? PI : g[0] >= 10 && g[0] < 14 ? melee[g[0] - 10].key : 0 : 0; }  // what else lies in the inventory
+static bool gGet(u32, const u64* g, void* o) { if (const u32 k = bagKey(g)) { Item d{}; d.item = k; memcpy(o, &d, sizeof(d)); return true; } if (g && g[1] == 7 && g[0] >= 100 && g[0] < 100 + TOYS && ownToy[g[0] - 100]) { Item d{}; d.item = toys[g[0] - 100].key; memcpy(o, &d, sizeof(d)); return true; } const int i = who(g); if (i < 0) return false; Item d{}; d.item = i ? CO : FL; memcpy(o, &d, sizeof(d)); return true; }
 template <class F> F inner(u64 rva) { return reinterpret_cast<F>(G + rva); }
 static void hRoot(Frame* f) { f->ret[0] = inner<decltype(&gRoot)>(0x4AB3470)(static_cast<u32>(f->args[0])); }
 static void hCount(Frame* f) { f->ret[0] = static_cast<u64>(static_cast<int64_t>(inner<decltype(&gCount)>(0x3EA83F0)(static_cast<u32>(f->args[0]), reinterpret_cast<u64*>(f->args[1]), static_cast<u32>(f->args[2])))); }
@@ -101,6 +102,15 @@ static bool selectionOff, refuseLocker;
 static bool refuseHud; static u32 carriedIn; static void hGroup(Frame* f) { f->ret[0] = 0x1234; } static void hPlace(Frame* f) { f->ret[0] = static_cast<u64>(static_cast<int64_t>(static_cast<int32_t>(carriedIn))); }
 static bool refuseTool; static void hTool(Frame* f) { const u32 k = static_cast<u32>(f->args[0]); f->ret[0] = k == CAN || k == BINO; }
 static void hMelee(Frame* f) { bool m = static_cast<u32>(f->args[0]) == ST; for (auto& w : melee) m = m || w.key == static_cast<u32>(f->args[0]); f->ret[0] = m; }
+// The weapon wheel at a car hands over its changes: per weapon the inventory, its id and 1 put away, 2 to 4 take.
+#pragma pack(push, 4)
+struct Change { u64 head; u32 inventory; u64 guid[2]; u32 what; u8 chosen, pad[3]; int32_t slot; };
+#pragma pack(pop)
+static_assert(offsetof(Change, guid) == 0xC && offsetof(Change, what) == 0x1C && offsetof(Change, chosen) == 0x20);
+struct Changes { u64 head; u32 count, pad; u32 stride, pad2; u64 rest[2]; Change* at[8]; };
+static_assert(offsetof(Changes, count) == 8 && offsetof(Changes, stride) == 0x10 && offsetof(Changes, at) == 0x28);
+static std::vector<u32> carOut, carIn; static bool refuseCar;
+static void hCar(Frame* f) { C(f->args[0] == 5 && f->args[1] == 6); const Changes* c = reinterpret_cast<Changes*>(f->args[4]); for (u32 i = 0; c && i < c->count; i++) { const Change& x = *c->at[i]; if (x.what == 1) carOut.push_back(static_cast<u32>(x.guid[0])); else if (x.what) carIn.push_back(static_cast<u32>(x.guid[0])); } f->ret[0] = 1; }
 static void hSelection(Frame* f) { f->ret[0] = selectionOff; }
 static u64 script(u64 rva, std::vector<u64> a) { u64 r[4]{}; Frame f{a.data(), r, static_cast<int32_t>(a.size())}; reinterpret_cast<void (*)(Frame*)>(G + rva)(&f); return r[0]; }
 static u64 rootOf(u32 w) { return script(0x4A82A90, {w}); }
@@ -177,6 +187,7 @@ static void world() {
     func(0x4AB3470, std::vector<u8>(rootHead, rootHead + sizeof(rootHead)), back, &gRoot); func(0x81790, {}, {}, &gSpec);
     handler(0x4A87C60, 0x30, &hGroup); func(0x4A87CC0, {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE, 0x78, 0x3F}, {0x48, 0x83, 0xC4, 0x38, 0x5F, 0x5E}, &hPlace); carriedIn = 0x3B8F078A;
     handler(0x4A8AF50, 0x31, &hTool); handler(0x4A8B250, 0x31, &hMelee); func(0x4A8B730, {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE, 0x78, 0x3F}, {0x48, 0x83, 0xC4, 0x38, 0x5F, 0x5E}, &hSelection); selectionOff = false;
+    func(0x44C2650, {0x56, 0x57, 0x48, 0x83, 0xEC, 0x48, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE, 0x78, 0x4E}, {0x48, 0x83, 0xC4, 0x48, 0x5F, 0x5E}, &hCar);
     func(0xB44D50, {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8D, 0xB1, 0x00, 0x78, 0x00, 0x00}, {0x48, 0x83, 0xC4, 0x20, 0x5B, 0x5F, 0x5E}, &gInventory); inventory = arr<u8>(0x500); carried(8) = 77; inventories = reinterpret_cast<u64>(arr<u8>(64)); at<u64>(0xA922BD8) = inventories; carried(0x3CC) = carried(0x3D0) = 2; carried(0x3D4) = carried(0x3D8) = 1;
     specs.clear(); u8* bats = specType(HAND); spec(ST, specType(STOW), 0x100); spec(melee[0].key, bats, 0x102); spec(melee[1].key, bats, 0x102); spec(melee[2].key, specType(HAND), 0x102); spec(melee[3].key, specType(HAND), 0x102); u8* clubs = specType(HAND, GOLF); for (int i = 0; i < TOYS; i++) spec(toys[i].key, i < 5 ? clubs : specType(HAND, toys[i].kind), 0x102); spec(BINO, specType(TOOL, HELD), 0x100);
     // Allocator: mov rax,rcx; mov rcx,rdx; mov rdx,rax; jmp f(bytes, align)
@@ -188,9 +199,9 @@ static void world() {
     for (auto& m : toys) for (u32 k : {m.key, m.root}) if (k && m.stock) c.push_back(mk(k, 1, m.stock, false));
     std::sort(c.begin(), c.end(), [](const Cost& x, const Cost& y) { return x.key < y.key; });
     Cost* cp = arr<Cost>(c.size()); std::copy(c.begin(), c.end(), cp); u8* cdb = arr<u8>(256); *reinterpret_cast<H*>(cdb + 0x30) = {reinterpret_cast<u64>(cp), static_cast<u16>(c.size()), static_cast<u16>(c.size()), 0}; at<u64>(0xABB9AA8) = reinterpret_cast<u64>(cdb);
-    u8* idb = arr<u8>(256); u8* rows = arr<u8>(18 * 0x68); std::vector<std::pair<u32, int>> items{{FA, 6}, {MA, 5}, {RV, 60}, {HA, 5}, {SA, 10}, {FUEL, 1000}, {CA, 12}, {FBA, 5}, {HOLDER, 1}, {CAN, 1}, {RUB, 100}, {RIFLE, 300}, {SHELL, 100}, {SNIPE, 80}, {0x4C98087B, 80}, {0x90083D3B, 100}, {0x0D05319F, 300}, {PA, 100}}; std::sort(items.begin(), items.end());
-    for (int i = 0; i < 18; i++) { u8* r = rows + i * 0x68; *reinterpret_cast<u32*>(r) = items[i].first; *reinterpret_cast<u32*>(r + 16) = items[i].first; Lim* l = arr<Lim>(2); l[0] = {0, 0xD7E2D44A, 0}; l[1] = {items[i].second, 0xB0117842, 0}; *reinterpret_cast<H*>(r + 0x48) = {reinterpret_cast<u64>(l), 2, 2, 0}; }
-    *reinterpret_cast<H*>(idb + 0x58) = {reinterpret_cast<u64>(rows), 18, 18, 0}; at<u64>(0xABB75A0) = reinterpret_cast<u64>(idb);
+    u8* idb = arr<u8>(256); u8* rows = arr<u8>(26 * 0x68); std::vector<std::pair<u32, int>> items{{FA, 6}, {MA, 5}, {RV, 60}, {HA, 5}, {SA, 10}, {FUEL, 1000}, {CA, 12}, {FBA, 5}, {HOLDER, 1}, {CAN, 1}, {RUB, 100}, {RIFLE, 300}, {SHELL, 100}, {SNIPE, 80}, {0x4C98087B, 80}, {0x90083D3B, 100}, {0x0D05319F, 300}, {PA, 100}, {0x6C7D23B8, 300}, {0x7BCB8955, 120}, {0x6AA1343F, 200}, {0x0FBFDA6F, 200}, {0x57BD498F, 12}, {0x96A68870, 5}, {0x2144350E, 5}, {0xF84B15C2, 5}}; std::sort(items.begin(), items.end());
+    for (int i = 0; i < 26; i++) { u8* r = rows + i * 0x68; *reinterpret_cast<u32*>(r) = items[i].first; *reinterpret_cast<u32*>(r + 16) = items[i].first; Lim* l = arr<Lim>(2); l[0] = {0, 0xD7E2D44A, 0}; l[1] = {items[i].second, 0xB0117842, 0}; *reinterpret_cast<H*>(r + 0x48) = {reinterpret_cast<u64>(l), 2, 2, 0}; }
+    *reinterpret_cast<H*>(idb + 0x58) = {reinterpret_cast<u64>(rows), 26, 26, 0}; at<u64>(0xABB75A0) = reinterpret_cast<u64>(idb);
     {   // the can's category as in the game: no weapon slot
         u8* cat = arr<u8>(0x38); u32* sl = arr<u32>(3); sl[0] = 0x1D2757A5; sl[1] = 0x2AE8F328; sl[2] = 0xB0D77466; *reinterpret_cast<u32*>(cat) = CANCAT; *reinterpret_cast<H*>(cat + 0x28) = {reinterpret_cast<u64>(sl), 3, 3, 0};
         *reinterpret_cast<u64*>(defOf(CAN)) = reinterpret_cast<u64>(cat); *reinterpret_cast<u32*>(defOf(CAN) + 0xC) = CANCAT;
@@ -204,7 +215,7 @@ static void world() {
 static void VISE_CALL lg(void*, vise_log_level_t, vise_str_view_t s) { L.emplace_back(s.data, s.len); }
 static vise_status_t VISE_CALL rt(void*, vise_tick_fn f, void*, vise_handle_t* h) { ticks[nTicks++] = f; h->id = 7; return VISE_OK; }
 static vise_status_t VISE_CALL ut(void*, vise_handle_t) { return VISE_OK; }
-static vise_status_t VISE_CALL qc(void*, vise_str_view_t, int32_t* o) { *o = 1; return VISE_OK; }
+static vise_status_t VISE_CALL qc(void*, vise_str_view_t, int32_t* o) { *o = noHooks ? 0 : 1; return VISE_OK; }
 static u64 imageSize = 184995840; static u32 imageStamp = 0x6AF783D4;
 static vise_status_t VISE_CALL ti(void*, vise_target_image_info_v1* i) { i->image_size = imageSize; i->coff_timestamp = imageStamp; i->base_address = reinterpret_cast<u64>(G); return VISE_OK; }
 static vise_status_t VISE_CALL rh(void*, const vise_hook_desc_v1* d, vise_handle_t* o) {
@@ -213,8 +224,9 @@ static vise_status_t VISE_CALL rh(void*, const vise_hook_desc_v1* d, vise_handle
     if (refuseAmmoOf && d->target_rva == 0x4AB2EC0) return VISE_ERR_NOT_SUPPORTED;
     if (refuseHud && d->target_rva == 0x4A87CC0) return VISE_ERR_NOT_SUPPORTED;
     if (refuseTool && d->target_rva == 0x4A8AF50) return VISE_ERR_NOT_SUPPORTED;
+    if (refuseCar && d->target_rva == 0x44C2650) return VISE_ERR_NOT_SUPPORTED;
     if (refuseLocker && d->target_rva == 0x4A8B250) return VISE_ERR_NOT_SUPPORTED;
-    if (refuseInner && d->target_rva == 0x4AB3470) return VISE_ERR_NOT_SUPPORTED;
+    if (refuseInner && d->target_rva == 0x4AB3470) return refuseInner == 2 ? VISE_ERR_ALREADY_REGISTERED : refuseInner == 3 ? VISE_ERR_UNAVAILABLE : VISE_ERR_NOT_SUPPORTED;
     u64& s = slots[fnAt[d->target_rva]]; *d->original = reinterpret_cast<void*>(s); before[d->target_rva] = s; s = reinterpret_cast<u64>(d->detour); o->id = static_cast<decltype(o->id)>(++nextHandle); hooked[o->id] = d->target_rva; return VISE_OK;
 }
 static vise_status_t VISE_CALL uh(void*, vise_handle_t h) { C(hooked.count(h.id)); const u64 r = hooked[h.id]; slots[fnAt[r]] = before[r]; before.erase(r); hooked.erase(h.id); return VISE_OK; }
@@ -244,7 +256,7 @@ static vise_status_t VISE_CALL nat(void*, u64 h, vise_native_ctx_v1* c) {
     case 0x770BD74372134FD0: { for (auto& m : melee) if (static_cast<u32>(c->args[2]) == m.key) { r = ownMelee; return VISE_OK; } const u32 w = static_cast<u32>(c->args[2]); if (const int t = toyOf(w); t >= 0) { r = ownToy[t]; return VISE_OK; } r = w == CO ? own[1] : w == HO_ ? ownHoming : w == FL && own[0]; break; }
     case 0xAA86B93EC62DDFCE: { const u32 a = static_cast<u32>(c->args[2]); r = static_cast<u64>(isSoft(a) ? rubber : isNormal(a) ? pistolRounds : a == HA ? homingRockets : a == RA ? rpgRockets : ammoCount); break; }
     case 0xA88BD51A7A9006D3: { const auto s = canSlots(); r = k == CAN && c->args[1] == HOLDERCAT && c->args[2] == GUNSLOT && !slotIgnored && std::binary_search(s.begin(), s.end(), GUNSLOT); break; }
-    case 0x1D895AB517F1AF41: r = static_cast<u64>(limit(k)); break;
+    case 0x1D895AB517F1AF41: r = slotMaxForced && k == CA ? slotMaxForced : static_cast<u64>(limit(k)); break;
     case 0x8CB2BC12796D1755: *reinterpret_cast<int32_t*>(c->args[2]) = 18; r = 1; break;
     case 0x15769D055C723003: r = 1; break;
     default: printf("unknown native %llX\n", h); C(false);
@@ -379,6 +391,38 @@ int main(int argc, char** argv) {
         world(); u64& db = at<u64>(0xABB75A0); u64 res[2] = {db, 0}; int n; limits(FA, n)[1].max = 7; db = 0; Plugin p = load(from, to, nullptr); commit(0xABB6950, 0xC58);
         reinterpret_cast<bool (*)(u8*, u64*)>(G + 0x58A5DF0)(G + 0xABB6950, res); C(cutFlare == 7 && cutCoil == 36); run(4); C(limit(FA) == 7 && has("carry limit left alone") == 1); checkGun(FL); drop(p); puts("ok odd limit");
     }
+    {   // ammo of the game's own weapons
+        const char* all = "[max_ammo]\r\nenabled=1\r\npistol=500\r\nrevolver=200\r\nsmg=900\r\nshotgun=50\r\nrifle=9999\r\nmarksman_rifle=10000\r\nsniper_rifle=81\r\nmachine_gun=800\r\nsmall_game_rifle=201\r\ngrenade_launcher=24\r\nrpg=20\r\ngrenade=15\r\nsticky_bomb=25\r\n[coil_shocker]\r\nammo_max=2000\r\n";
+        const auto raised = [] { C(limit(PA) == 500 && limit(0x6C7D23B8) == 900 && limit(0x0D05319F) == 9999 && limit(0x4C98087B) == 81 && limit(0x6AA1343F) == 800 && limit(0x0FBFDA6F) == 201 && limit(0x57BD498F) == 24 && limit(0x96A68870) == 20 && limit(0x2144350E) == 15 && limit(0xF84B15C2) == 25 && limit(CA) == 2000);
+            C(limit(0x90083D3B) == 100 && limit(0x7BCB8955) == 120 && limit(RV) == 60 && limit(RIFLE) == 300 && limit(RUB) == 100); };  // too low, too high, not as expected, others
+        world(); u64& db = at<u64>(0xABB75A0); u64 res[2] = {db, 0}; db = 0; Plugin p = load(from, to, all); commit(0xABB6950, 0xC58);
+        reinterpret_cast<bool (*)(u8*, u64*)>(G + 0x58A5DF0)(G + 0xABB6950, res); raised(); run(4); raised(); C(has("Revolver Ammo: carry limit left alone") == 1 && has("stopped") == 0); checkGun(FL);
+        const size_t lines = L.size(); run(20); C(L.size() == lines); drop(p);
+        world(); p = load(from, to, all); run(4); raised(); drop(p);  // database there first
+        world(); p = load(from, to, nullptr); run(4); C(limit(PA) == 100 && limit(0x96A68870) == 5 && limit(0x0D05319F) == 300); drop(p); 
+        for (const char* off : {"enabled=0\r\n", ""}) {  // switched off, or no switch: the values do nothing, the mod's own weapons keep theirs
+            const std::string ini = std::string("[max_ammo]\r\n") + off + "pistol=500\r\nrpg=20\r\n[coil_shocker]\r\nammo_max=2000\r\n";
+            world(); p = load(from, to, ini.c_str()); run(4); C(limit(PA) == 100 && limit(0x96A68870) == 5 && limit(CA) == 2000); drop(p);
+        }
+        puts("ok ammo of the other weapons");
+    }
+    {   // the log says what is wrong and what to do
+        world(); Plugin p = load(from, to, nullptr); run(4); C(has(".ini not found") == 1 && has("vi-ammo-capacity") == 0 && has("ammo limits of the game's own weapons: off") == 1 && has("still waiting") == 0); drop(p);
+        world(); p = load(from, to, "[max_ammo]\r\nenabled=1\r\npistol=50\r\nrpg=10000\r\nsmg=many\r\nrifle=400\r\n[coil_shocker]\r\nprice=0\r\n"); run(4);
+        C(has(".ini not found") == 0 && has("ammo limits of the game's own weapons: on") == 1 && has("[max_ammo] pistol=50 ignored") == 1 && has("100 to 9999") == 1 && has("[max_ammo] rpg=10000 ignored") == 1 && has("[max_ammo] smg=0 ignored") == 1 && has("[coil_shocker] price=0 ignored") == 1 && has(" ignored") == 4); drop(p);
+        put(dir + "vi-ammo-capacity.asi"); world(); p = load(from, to, nullptr); run(4); C(has("vi-ammo-capacity.asi is installed too") == 1 && has("stopped") == 0 && limit(CA) == 36); checkGun(FL); drop(p); DeleteFileA((dir + "vi-ammo-capacity.asi").c_str());
+        world(); slotMaxForced = 12; p = load(from, to, nullptr); run(4); C(has("Coil Shocker: carry limit taken back") == 1 && has("Another mod may set") == 1 && limit(CA) == 12); checkGun(FL); drop(p); slotMaxForced = 0;  // as that mod answers
+        world(); refuseInner = 2; p = load(from, to, nullptr); run(4); C(has("stopped: hook refused (already_registered)") == 1 && has("another mod already") == 1 && has("sells nothing") == 1); drop(p);
+        world(); refuseInner = 3; p = load(from, to, nullptr); run(100); C(has("still waiting") == 0); run(40); C(has("still waiting") == 1); run(200); C(has("still waiting") == 1 && has("stopped") == 0); refuseInner = 0; run(4); checkGun(FL); drop(p);
+        world(); noHooks = true; C(CopyFileA(from.c_str(), to.c_str(), FALSE)); HMODULE h = LoadLibraryA(to.c_str()); C(h); vise_plugin_info_v1 info{}; const auto init = reinterpret_cast<decltype(Plugin::init)>(GetProcAddress(h, "vise_plugin_init"));
+        C(init(&HO, &info) == VISE_ERR_NOT_SUPPORTED && has("inactive") == 1 && has("update VISE") == 1); noHooks = false;
+        L.clear(); vise_host_api_v1 old = HO; old.abi_minor = 5; C(init(&old, &info) == VISE_ERR_ABI_MISMATCH && has("inactive") == 1 && has("update VISE") == 1);  // too old, but it can log
+        L.clear(); old.size = 16; C(init(&old, &info) == VISE_ERR_ABI_MISMATCH && L.empty()); old = HO; old.abi_major = 2; C(init(&old, &info) == VISE_ERR_ABI_MISMATCH && L.empty()); FreeLibrary(h); DeleteFileA(to.c_str());
+        std::string none = "[max_ammo]\r\nenabled=1\r\npistol=500\r\n";  // nothing to sell: the limits alone still work
+        for (const char* n : {"coil_shocker", "flare_gun", "molotov", "flash_grenade", "homing_launcher", "speargun", "baseball_bat", "aluminum_bat", "machete", "pool_cue", "driver", "iron", "wedge", "putter", "mini_putter", "tennis_racket", "gas_can", "wheee_disc", "basketball", "football", "mini_football", "volleyball", "rubber_pistol_ammo", "rubber_rifle_ammo", "soft_shotgun_ammo", "soft_sniper_ammo"}) none += std::string("[") + n + "]\r\nenabled=0\r\n";
+        world(); p = load(from, to, none.c_str()); run(140); C(limit(PA) == 500 && has("stopped") == 0 && has("only the ammo limits") == 1 && has("still waiting") == 0 && before.count(0x58A5DF0) == 1); untouched(FL, FA); drop(p);
+        none.replace(none.find("=1"), 2, "=0"); world(); p = load(from, to, none.c_str()); run(4); C(limit(PA) == 100 && has("stopped: no weapon left to sell") == 1); drop(p); puts("ok log hints");
+    }
     {   // a different start of that function: the limits come with the first tick as before
         world(); G[0x58A5DF0] ^= 1; Plugin p = load(from, to, nullptr); run(4); C(limit(FA) == 18 && limit(CA) == 36 && has("cut down") == 1 && has("stopped") == 0); drop(p); puts("ok no early hook");
     }
@@ -441,6 +485,20 @@ int main(int argc, char** argv) {
         C(!opens()); Sleep(60); C(isMelee(ST)); selectionOff = true; C(opens() && isMelee(ST)); drop(p);
         world(); p = load(from, to, "[melee]\r\ncarry=1\r\n"); run(4); C(!opens() && isMelee(ST)); drop(p);
         world(); refuseLocker = true; p = load(from, to, nullptr); run(4); C(!opens() && isMelee(ST) && has("stopped") == 0 && has("locker takes one melee") == 1 && carried(0x3D4) == 5); drop(p); refuseLocker = false; puts("ok locker melee");
+        // The weapon wheel at a car has one place for melee weapons and puts all others away. They stay, everything else goes on.
+        const auto car = [](std::vector<Change> v) {
+            Changes c{}; c.count = static_cast<u32>(v.size()); c.stride = 8; for (size_t i = 0; i < v.size(); i++) c.at[i] = &v[i]; const std::vector<Change> was = v; carOut.clear(); carIn.clear();
+            C(script(0x44C2650, {5, 6, 8, 9, reinterpret_cast<u64>(&c)}) == 1); for (size_t i = 0; i < v.size(); i++) C(!memcmp(&v[i], &was[i], sizeof(Change)));  // the script's own list is as before
+        };
+        const auto change = [](u64 id, u64 kind, u32 what, bool chosen = false) { Change x{}; x.inventory = 77; x.guid[0] = id; x.guid[1] = kind; x.what = what; x.chosen = chosen; return x; };
+        const std::vector<Change> bat{change(1, 8, 1), change(10, 8, 1), change(100, 7, 1), change(100 + TOYS - 1, 7, 1), change(2, 8, 1), change(99, 99, 1), change(11, 8, 4, true)};
+        using Ids = std::vector<u32>;
+        ownToy[0] = ownToy[TOYS - 1] = true;
+        world(); ownToy[0] = ownToy[TOYS - 1] = true; p = load(from, to, nullptr); run(4); car(bat); C((carOut == Ids{2, 99}) && (carIn == Ids{11})); run(1); C(has("melee weapons stay with the player at a car") == 1);
+        car(bat); run(1); C(has("melee weapons stay with the player at a car") == 1); car({change(10, 8, 1, true), change(2, 8, 1, true)}); C((carOut == Ids{2}) && carIn.empty()); car({}); C(carOut.empty() && carIn.empty());
+        C(script(0x44C2650, {5, 6, 8, 9, 0}) == 1); drop(p);
+        world(); p = load(from, to, "[melee]\r\ncarry=1\r\n"); run(4); car(bat); C(carOut.size() == 6 && carIn.size() == 1); drop(p);  // as the game does it
+        world(); refuseCar = true; p = load(from, to, nullptr); run(4); car(bat); C(carOut.size() == 6 && has("stopped") == 0 && has("puts melee weapons away at a car") == 1); C(!opens() && !isMelee(ST)); drop(p); refuseCar = false; ownToy[0] = ownToy[TOYS - 1] = false; puts("ok car melee");
     }
     {   // round 4: sports things and tools
         world(); Plugin p = load(from, to, nullptr); run(4); C(has("stopped") == 0 && has("left out") == 0 && has("cannot be put away") == 0 && page(gearNode).size() == 8); for (auto& t : toys) checkToy(t, t.price);

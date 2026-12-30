@@ -4,7 +4,7 @@
 
 **Buy GTA VI's special weapons natively in the game's own gun shop menu, like any other weapon.** No trainer and no extra mod menu.
 
-These weapons are already in the game, but the shops do not offer them. This mod adds them to the original shop menu in offline story mode, **together with four kinds of [non-lethal ammo](#non-lethal-ammo-new)**. The game itself handles the purchase, the money and the inventory.
+These weapons are already in the game, but the shops do not offer them. This mod adds them to the original shop menu in offline story mode, **together with four kinds of [non-lethal ammo](#non-lethal-ammo)**. If you want, it also lets you [carry more ammo](#carry-more-ammo-new) for the game's own weapons. The game itself handles the purchase, the money and the inventory.
 
 <p align="center"><img src="docs/images/thumbnail.jpg" alt="Special weapons buyable in the gun shop, for example the Coil Shocker for $450 and the Flare Gun for $375" width="440"></p>
 
@@ -40,7 +40,7 @@ These weapons are already in the game, but the shops do not offer them. This mod
 
 Carry limits include the magazine. All prices and limits can be changed, see [Settings](#-settings).
 
-## Non-lethal ammo (new)
+## Non-lethal ammo
 
 **Take enemies down without killing them.** The game contains non-lethal ammo, but its shops do not sell it. This mod does, and you switch with the game's own function in the weapon wheel.
 
@@ -66,14 +66,51 @@ Carry limits include the magazine. All prices and limits can be changed, see [Se
 - Other weapons cannot load this ammo and do not offer the switch. The weapon names above come from the game's data; not every single one was tried
 - The switch is the game's own, the mod adds no button of its own. It works with a controller and with the keyboard, both tested
 
+## Carry more ammo (new)
+
+**Choose how much ammo you can carry for the game's own weapons**, from pistol rounds to rockets and grenades, up to 9999 each. Buying and picking up ammo follow your values.
+
+> **⚠️ Off by default.** For weapons that this mod does not sell, nothing changes until you switch it on yourself. In the pre-release for now.
+
+### How to switch it on
+
+1. Open `special-weapons-buyable.ini` and go to the section `[max_ammo]` at the end. If your file is older and has no such section, take the new file.
+2. Set `enabled=1`.
+3. Raise the values you want and restart the game.
+
+| Setting | Ammo | The game's own limit |
+|---|---|---|
+| `pistol` | Pistols | 100 |
+| `revolver` | Revolvers | 100 |
+| `smg` | SMGs | 300 |
+| `shotgun` | Shotguns | 100 |
+| `rifle` | Assault rifles | 300 |
+| `marksman_rifle` | Marksman rifles | 120 |
+| `sniper_rifle` | Sniper rifles | 80 |
+| `machine_gun` | Machine guns | 200 |
+| `small_game_rifle` | Small game rifles | 200 |
+| `grenade_launcher` | Grenade launcher | 12 |
+| `rpg` | RPG | 5 |
+| `grenade` | Grenades | 5 |
+| `sticky_bomb` | Sticky bombs | 5 |
+
+### Good to know
+
+- The values in the file are the game's own, so switching it on changes nothing until you raise one
+- Values only go up. One below the game's own limit is ignored, and `vise.log` says so
+- **The weapons this mod sells are not affected by the switch.** They have their own `ammo_max`, see [Settings](#-settings)
+- **Switch it off or remove the mod, and the game cuts your ammo to its own limits** when a save is loaded
+- **Do not use it together with [vi-ammo-capacity](https://github.com/Nereziel/vi-ammo-capacity).** That mod by Nereziel sets ammo limits too. Use only one of the two. This mod writes a warning to `vise.log` when it finds the other one
+
 ## <img src="docs/icons/features.svg" alt="" width="22"> Features
 
 - **Native purchase:** uses the game's own shop menu, with weapon picture, stats and price
 - Every weapon on the shop page where it belongs: pistols, launchers, grenades, melee or gear
-- **Non-lethal ammo** for pistols, assault rifle, shotgun and sniper rifle, switched in the weapon wheel, see [above](#non-lethal-ammo-new)
+- **Non-lethal ammo** for pistols, assault rifle, shotgun and sniper rifle, switched in the weapon wheel, see [above](#non-lethal-ammo)
 - Names that come from this mod follow the language of the game
 - Ammo in the shop. A new Coil Shocker or Flare Gun comes with some ammo
 - Higher carry limits for the Coil Shocker and the Flare Gun that survive a full restart of the game
+- **More ammo for the game's own weapons**, off by default, see [above](#carry-more-ammo-new)
 - All weapons in the weapon locker, except the gas can, the disc and the balls: the locker has no page for those
 - **Gas Can:** comes full, is refilled at the can itself in the shop and shows how much fuel is left
 - **Melee weapons you can keep:** the game drops bats, machete, pool cue, golf clubs and tennis racket when you put them away. With this mod they stay with you. The same goes for the gas can, the disc and the balls
@@ -162,13 +199,15 @@ Open `special-weapons-buyable.ini` with a text editor and restart the game after
 | `price` | all weapons | price of the weapon, for Molotov and Flash Grenade the price per piece |
 | `ammo_pack` | Coil Shocker, Flare Gun, Homing Launcher, Speargun, Gas Can, non-lethal ammo | rounds per pack, from 1 up to the game's own carry limit |
 | `ammo_price` | the same | price per pack. For the Gas Can 1000 is a full can |
-| `ammo_max` | Coil Shocker, Flare Gun, Homing Launcher, Speargun, Molotov, Flash Grenade, non-lethal ammo | most you can carry, from the game's own limit up to 999 |
+| `ammo_max` | Coil Shocker, Flare Gun, Homing Launcher, Speargun, Molotov, Flash Grenade, non-lethal ammo | most you can carry, from the game's own limit up to 9999 |
 | `ammo_name` | all with ammo | name in the shop, used only if the game has none. Empty = own name in the language of the game |
 | `stowable` | melee weapons, golf clubs, Tennis Racket, Gas Can, Wheee Disc, balls | 1 = put away like a knife, 0 = dropped as the game does it |
 | `name` | golf clubs | name in the shop, the game calls them all the same. Empty = own name in the language of the game |
 | `carry` | section `[melee]` | how many melee weapons you can carry, 1 to 10. 1 = as in the game, also in the weapon locker |
 
-The sections are `[coil_shocker]`, `[flare_gun]`, `[molotov]`, `[flash_grenade]`, `[homing_launcher]`, `[speargun]`, `[melee]`, `[baseball_bat]`, `[aluminum_bat]`, `[machete]`, `[pool_cue]`, `[driver]`, `[iron]`, `[wedge]`, `[putter]`, `[mini_putter]`, `[tennis_racket]`, `[gas_can]`, `[wheee_disc]`, `[basketball]`, `[football]`, `[mini_football]`, `[volleyball]`, `[rubber_pistol_ammo]`, `[rubber_rifle_ammo]`, `[soft_shotgun_ammo]` and `[soft_sniper_ammo]`. The defaults are in the file.
+The section `[max_ammo]` is for the game's own weapons and off by default, see [Carry more ammo](#carry-more-ammo-new).
+
+The other sections are `[coil_shocker]`, `[flare_gun]`, `[molotov]`, `[flash_grenade]`, `[homing_launcher]`, `[speargun]`, `[melee]`, `[baseball_bat]`, `[aluminum_bat]`, `[machete]`, `[pool_cue]`, `[driver]`, `[iron]`, `[wedge]`, `[putter]`, `[mini_putter]`, `[tennis_racket]`, `[gas_can]`, `[wheee_disc]`, `[basketball]`, `[football]`, `[mini_football]`, `[volleyball]`, `[rubber_pistol_ammo]`, `[rubber_rifle_ammo]`, `[soft_shotgun_ammo]` and `[soft_sniper_ammo]`. The defaults are in the file.
 
 **Updating from an older version:** your old `.ini` still works, missing sections use the defaults. To change the new ammo, take the new file and enter your own values again.
 
@@ -183,7 +222,9 @@ The sections are `[coil_shocker]`, `[flare_gun]`, `[molotov]`, `[flash_grenade]`
 - Most gun shops of the game do not sell RPG, grenade launchers, machine guns and their ammo. That is not caused by this mod.
 - Not every gun shop has been tested.
 - A short stutter can occur while the game loads.
+- At the trunk of a car, the weapon wheel cannot put a melee weapon into the car. Use the weapon locker for that.
 - With `carry=5`, the weapon locker took six melee weapons in a test. The weapon wheel has room for six.
+- **[vi-ammo-capacity](https://github.com/Nereziel/vi-ammo-capacity)** sets ammo limits as well. Use only one of the two mods.
 - Without the mod, the game's own carry limits apply again. Ammo above them is then lost when a save is loaded, and you may lose melee weapons beyond the first and the gas can.
 
 ## <img src="docs/icons/uninstall.svg" alt="" width="22"> Uninstall
@@ -192,13 +233,49 @@ Close the game and delete `special-weapons-buyable.asi` and `special-weapons-buy
 
 ## <img src="docs/icons/problems.svg" alt="" width="22"> Problems
 
-Please use the [problem report form](https://github.com/Solilord/special-weapons-buyable/issues/new?template=problem.yml). It asks for your runner, the versions and the whole `vise.log`. Lines with `[SpecialWeapons]` come from this mod. Check the log for personal paths before you post it.
+First look into `vise.log` next to your runner's `.exe`. Lines with `[SpecialWeapons]` come from this mod and say why something does not work:
+
+| In the log | Meaning | What to do |
+|---|---|---|
+| no line with `[SpecialWeapons]` | VISE did not load the mod | check the [folder](#-install) and that VISE works |
+| `inactive: ... update VISE` | your VISE is too old or cannot set hooks | update VISE |
+| `inactive: delete ...` | a predecessor is still installed | delete the files it names |
+| `stopped: other game build` | not GTA VI 1.0.2.1 | the mod does not support this version |
+| `stopped: hook refused (already_registered)` | another mod uses the same place in the game | remove other mods one by one to find it |
+| `stopped: ...` with another reason | something in the game looks different, often because of another mod | try it without other mods |
+| `still waiting for ...` | the game's data did not arrive after about two minutes | try it without other mods |
+| `vi-ammo-capacity.asi is installed too` | both mods set ammo limits | keep only one of them |
+| `carry limit left alone` or `taken back` | the limit of this ammo stays as it is, probably because of another mod | remove the other ammo mod |
+| `... ignored, allowed is ...` | a value in the `.ini` is out of range | correct it |
+
+If that does not help, please use the [problem report form](https://github.com/Solilord/special-weapons-buyable/issues/new?template=problem.yml). It asks for your runner, the versions and the whole `vise.log`. Check the log for personal paths before you post it.
 
 ## <img src="docs/icons/build.svg" alt="" width="22"> Build
 
 Run `build.cmd` with Visual Studio 2022 (C++ x64 tools). The result is in `build\`. `build.cmd test` also builds and runs the offline tests against a simulated game memory; they do not need the game.
 
 ## Changelog
+
+### 1.4.0-beta.1
+
+Pre-release for testing.
+
+**Carry more ammo.** You can now raise the ammo limits of the game's own weapons. Suggested by [mbilala13](https://github.com/mbilala13) ([issue 4](https://github.com/Solilord/special-weapons-buyable/issues/4)).
+
+**New**
+
+- New section `[max_ammo]` in the settings: most ammo you can carry for pistols, revolvers, SMGs, shotguns, assault, marksman, sniper and small game rifles, machine guns, grenade launcher, RPG, grenades and sticky bombs, up to 9999 each
+- **Off by default.** For weapons that this mod does not sell, nothing changes until you set `enabled=1`. The values in the file are the game's own
+- Do not use it together with [vi-ammo-capacity](https://github.com/Nereziel/vi-ammo-capacity). Both mods set ammo limits, use only one of them
+
+**Fixed**
+
+- **Melee weapons no longer vanish from the weapon wheel at a car.** With several melee weapons, closing the wheel next to a car put all but one into the trunk. They now stay with you. To put one away, use the weapon locker
+
+**Also**
+
+- `ammo_max` of this mod's weapons now goes up to 9999 instead of 999
+- `vise.log` now says more clearly why the mod is off or something is missing, and what to do: VISE too old, another mod at the same place in the game, `vi-ammo-capacity` installed too, `.ini` missing or a value out of range
 
 ### 1.3.0
 

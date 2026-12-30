@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.4.0-beta.1
+
+Pre-release for testing.
+
+**Carry more ammo.** You can now raise the ammo limits of the game's own weapons. Suggested by [mbilala13](https://github.com/mbilala13) ([issue 4](https://github.com/Solilord/special-weapons-buyable/issues/4)).
+
+**New**
+
+- New section `[max_ammo]` in the settings: most ammo you can carry for pistols, revolvers, SMGs, shotguns, assault, marksman, sniper and small game rifles, machine guns, grenade launcher, RPG, grenades and sticky bombs, up to 9999 each
+- **Off by default.** For weapons that this mod does not sell, nothing changes until you set `enabled=1`. The values in the file are the game's own
+- Do not use it together with [vi-ammo-capacity](https://github.com/Nereziel/vi-ammo-capacity). Both mods set ammo limits, use only one of them
+
+**Fixed**
+
+- **Melee weapons no longer vanish from the weapon wheel at a car.** With several melee weapons, closing the wheel next to a car put all but one into the trunk. They now stay with you. To put one away, use the weapon locker
+
+**Also**
+
+- `ammo_max` of this mod's weapons now goes up to 9999 instead of 999
+- `vise.log` now says more clearly why the mod is off or something is missing, and what to do: VISE too old, another mod at the same place in the game, `vi-ammo-capacity` installed too, `.ini` missing or a value out of range
+
 ## 1.3.0
 
 **Non-lethal ammo.** Take enemies down without killing them, with ammo from the gun shop and the game's own switch in the weapon wheel.

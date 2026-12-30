@@ -21,7 +21,7 @@
 // - melee: like the launchers, without ammo. The locker keeps them on a page of its own. The game treats bats and the like
 //           as things only held in the hand and drops them; they get the baton's carry slot instead. One melee weapon
 //           is the most the player's inventory takes; that number is raised too. Choosing one in the locker puts
-//           down all others first, if the script hears that it is a melee weapon; right there it hears no.
+//           down all others first, if the script hears that it is a melee weapon; right there it hears no. The weapon wheel at a car does so too, see carDetour().
 // - sports things and tools: no root component. The basketball names one that its own purchase does not contain, so it
 //           is handled like the others. All but the binoculars get the baton's carry slot: with the binoculars' slot, new
 //           ones stay unequipped beside binoculars. The gas can has fuel, which is ammo without a price in the game, and
@@ -46,7 +46,7 @@
 
 namespace {
 // Releases have a number only. Test builds keep the last release's number and count up: "1.1.0 build 1".
-constexpr const char* kVersion = "1.3.0";
+constexpr const char* kVersion = "1.4.0-beta.1";
 
 constexpr uint32_t kPistol = 0xA0F6D6A7, kPistolRoot = 0xB4728725, kW10 = 0x241C85A2, kW10Root = 0xD01BFE8C;
 constexpr uint32_t kTemplate = 0x64356159 /* ammo_revolver */, kCostFree = 0x3B79583B, kCostShop = 0xC96FEC6B, kCash = 0x7C407083;
@@ -68,7 +68,7 @@ constexpr uint32_t kImageStamp = 0x6AF783D4;
 constexpr uintptr_t kCostDb = 0x0ABB9AA8, kMenuDb = 0x0ABB8E50, kUnlockDb = 0x0A922F90, kItemDb = 0x0ABB75A0, kAlloc = 0x04D9C140;
 constexpr uint64_t kRootRva = 0x04AB3470, kCountRva = 0x03EA83F0, kEntryRva = 0x03EA8280,
                    kInUseRva = 0x03EA7A50, kGetRva = 0x03EA7E90, kMountRva = 0x058A5DF0, kAmmoOfRva = 0x04AB2EC0,
-                   kSpecRva = 0x00081790 /* called by the root function, see kRootHead */, kInventoryRva = 0x00B44D50, kIsMeleeRva = 0x04A8B250, kSelectionRva = 0x04A8B730, kIsToolRva = 0x04A8AF50, kGroupRva = 0x04A87C60, kCarriedInRva = 0x04A87CC0, kFitsRva = 0x01614B50;
+                   kSpecRva = 0x00081790 /* called by the root function, see kRootHead */, kInventoryRva = 0x00B44D50, kIsMeleeRva = 0x04A8B250, kSelectionRva = 0x04A8B730, kIsToolRva = 0x04A8AF50, kGroupRva = 0x04A87C60, kCarriedInRva = 0x04A87CC0, kFitsRva = 0x01614B50, kCarRva = 0x044C2650;
 constexpr uintptr_t kInventories = 0x0A922BD8;  // all inventories, by number
 // The game asks at these places whether a weapon that is already the player's may stay: when one is added, when the ones
 // from a save are given, when a stored one is taken along. "No" there means it is gone. Returns of the calls to kFitsRva.
@@ -168,6 +168,25 @@ Weapon weapons[] = {
     {"Non-Lethal Shotgun Ammo", "soft_shotgun_ammo", 0x3DF292D0, 0x3DF292D0, 0, 22, 100, 0, 10, 22, 100, "Non-Lethal Shotgun Ammo", false, 0, kPistolNode, kAmmoNode, 10, 0, 0, false, false, 0, kShotgunAmmo},
     {"Non-Lethal Sniper Ammo", "soft_sniper_ammo", 0x8328416B, 0x8328416B, 0, 45, 80, 0, 20, 45, 80, "Non-Lethal Sniper Ammo", false, 0, kPistolNode, kAmmoNode, 20, 0, 0, false, false, 0, kSniperAmmo, true},
 };
+// Ammo of the game's own weapons: only the carry limit, nothing is sold. stockMax is what the game has.
+struct AmmoLimit {
+    const char *name, *key;
+    uint32_t ammo, stockMax, maxAmmo = stockMax;
+    bool limitOff = false;
+    uintptr_t limitDb = 0, limitField = 0;
+    Header limitOld{}, limitNew{};
+    std::atomic<uintptr_t> earlyDb{0};
+};
+AmmoLimit ammoLimits[] = {
+    {"Pistol Ammo", "pistol", 0x743D4F54, 100},           {"Revolver Ammo", "revolver", 0x64356159, 100},
+    {"SMG Ammo", "smg", 0x6C7D23B8, 300},                 {"Shotgun Ammo", "shotgun", 0x90083D3B, 100},
+    {"Rifle Ammo", "rifle", 0x0D05319F, 300},             {"Marksman Rifle Ammo", "marksman_rifle", 0x7BCB8955, 120},
+    {"Sniper Rifle Ammo", "sniper_rifle", 0x4C98087B, 80}, {"Machine Gun Ammo", "machine_gun", 0x6AA1343F, 200},
+    {"Small Game Rifle Ammo", "small_game_rifle", 0x0FBFDA6F, 200}, {"Launcher Grenades", "grenade_launcher", 0x57BD498F, 12},
+    {"RPG Rockets", "rpg", 0x96A68870, 5},                {"Grenades", "grenade", 0x2144350E, 5},
+    {"Sticky Bombs", "sticky_bomb", 0xF84B15C2, 5},
+};
+constexpr uint32_t kMostAmmo = 9999;
 constexpr uint32_t kWeapons = sizeof(weapons) / sizeof(weapons[0]);
 // For the hooks; thrown weapons and those with a root of their own need none.
 Weapon* find(uint32_t key) {
@@ -182,7 +201,7 @@ bool stopped = false, hooksReady = false, waitLogged = false, askedLogged = fals
 uintptr_t menuDone = 0, lockerDone = 0;
 double ownWait = 0, workWait = 0;
 uint32_t meleeMax = 5;  // melee weapons to carry, 1 as in the game
-bool meleeLogged = false, keptLogged = false;
+bool meleeLogged = false, keptLogged = false, stayedLogged = false;
 int meleeMisses = 0;
 uint64_t lastPed[2]{};
 
@@ -327,6 +346,40 @@ void isMeleeDetour(NativeFrame* f) {
     lockerAsked = 0;
 }
 
+// Next to a car the weapon wheel also shows what lies in it. When it closes, it hands the game a list of changes. The wheel has
+// one place for melee weapons and only leafs through them there; every other one the player carries is on the list as "put
+// away". Those entries are blanked for the call, everything else on the list goes on.
+NativeFn carOriginal = nullptr;
+std::atomic<uint32_t> stayed{0};
+bool staysAtCar(uint32_t inventory, const uint64_t* guid) {
+    alignas(16) uint8_t out[128]{};
+    uint32_t key = 0;
+    if (!getItem || !getItem(inventory, guid, out)) return false;
+    std::memcpy(&key, out + offsetof(ItemData, item), sizeof(key));
+    if (const Weapon* w = find(key); w && w->on && w->stow) return true;
+    uint64_t a[1] = {key}, r[4]{};
+    NativeFrame q{a, r, 1};
+    isMeleeOriginal(&q);
+    return r[0] & 0xff;
+}
+void carDetour(NativeFrame* f) {
+    constexpr uint32_t kMost = 64, kPutAway = 1, kNothing = 0;
+    uintptr_t blanked[kMost];
+    uint32_t n = 0, count = 0, stride = 0;
+    const uintptr_t list = static_cast<uintptr_t>(f->args[4]);
+    if (manyMelee.load(std::memory_order_relaxed) && list && rd(list + 8, count) && rd(list + 0x10, stride) && stride == 8 && count <= kMost)
+        for (uint32_t i = 0; i < count; i++) {
+            uintptr_t e = 0;
+            uint32_t inventory = 0, what = 0;
+            uint64_t guid[2]{};
+            if (!rd(list + 0x28 + static_cast<uintptr_t>(i) * 8, e) || !e || !rd(e + 0x1C, what) || what != kPutAway || !rd(e + 8, inventory) || !rd(e + 0xC, guid) || !staysAtCar(inventory, guid)) continue;
+            if (wr(e + 0x1C, kNothing)) blanked[n++] = e + 0x1C;
+        }
+    carOriginal(f);
+    for (uint32_t i = 0; i < n; i++) wr(blanked[i], kPutAway);
+    if (n) stayed.store(n, std::memory_order_relaxed);
+}
+
 // Scripts ask whether a weapon is a tool, like the binoculars. The shop never puts a tool away, so the can is none for them.
 NativeFn isToolOriginal = nullptr;
 void isToolDetour(NativeFrame* f) {
@@ -401,6 +454,9 @@ constexpr uint8_t kSelectionHead[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0x83, 
 // The answer first, then the question that asks for it.
 Hook lockerHooks[] = {HOOK(kIsMeleeRva, kIsMeleeHead, isMeleeDetour, isMeleeOriginal), HOOK(kSelectionRva, kSelectionHead, selectionDetour, selectionOriginal)};
 bool lockerTried = false;
+constexpr uint8_t kCarHead[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x48, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE, 0x78, 0x4E};
+Hook carHook = HOOK(kCarRva, kCarHead, carDetour, carOriginal);  // needs the original melee question
+bool carTried = false;
 Hook toolHook = HOOK(kIsToolRva, kIsMeleeHead, isToolDetour, isToolOriginal);  // starts like the melee question
 bool toolTried = false;
 constexpr uint8_t kGroupHead[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE, 0x78, 0x30};
@@ -413,7 +469,14 @@ Hook ownedHooks[] = {HOOK(kInUseRva, kInUseHead, inUseDetour, inUseOriginal), HO
 void unhook(Hook& h) {
     if (h.on && api->unregister_hook(api->ctx, h.handle) == VISE_OK) h.on = false;
 }
-void refuse(const char* why) {
+// What a refused hook means for the user.
+const char* hookHint(vise_status_t s) {
+    return s == VISE_ERR_ALREADY_REGISTERED ? "another mod already uses this place in the game, remove mods one by one to find it"
+         : s == VISE_ERR_NOT_FOUND ? "the game's code looks different there: another mod changed it or it is another game version"
+         : "VISE could not set the hook, update VISE or try it without other mods";
+}
+constexpr const char* kStopHint = "another mod or another game version may be the cause";
+void refuse(const char* why, const char* hint = kStopHint) {
     for (Weapon& w : weapons) w.sell = false;
     showOwned = false;
     unhook(ownedHooks[2]);
@@ -427,10 +490,17 @@ void refuse(const char* why) {
     unhook(displayHooks[1]);
     unhook(displayHooks[0]);
     manyMelee = false;
+    unhook(carHook);
     unhook(lockerHooks[1]);
     unhook(lockerHooks[0]);
     log(VISE_LOG_WARN, "stopped: %s", why);
+    log(VISE_LOG_WARN, "this mod sells nothing until the next start: %s. See Problems in the README", hint);
     stopped = true;
+}
+void refuseHook(vise_status_t s) {
+    char why[64];
+    std::snprintf(why, sizeof(why), "hook refused (%s)", vise_status_name(s));
+    refuse(why, hookHint(s));
 }
 // Only this weapon is dropped, the others go on.
 void leaveOut(Weapon& w, const char* why) {
@@ -459,7 +529,7 @@ bool install() {
     if (!rootHook.on) {
         const vise_status_t s = place(rootHook);
         if (s == VISE_ERR_UNAVAILABLE) return false;
-        if (s != VISE_OK) { refuse(vise_status_name(s)); return false; }
+        if (s != VISE_OK) { refuseHook(s); return false; }
         // Self test through the game's own native: only the weapon under test may change, and it must change back.
         for (Weapon& w : weapons) {
             if (!w.on || w.thrown || w.normal) continue;
@@ -511,10 +581,16 @@ bool install() {
     uint8_t head[sizeof(kGetHead)]{};
     if (!rd(base + kGetRva, head) || std::memcmp(head, kGetHead, sizeof(head))) { refuse("item function looks different"); return false; }
     getItem = reinterpret_cast<GetFn>(base + kGetRva);
+    if (!carTried && manyMelee) {
+        const vise_status_t s = place(carHook);
+        if (s == VISE_ERR_UNAVAILABLE) return false;
+        if (s != VISE_OK) log(VISE_LOG_WARN, "the weapon wheel puts melee weapons away at a car (%s)", vise_status_name(s));
+        carTried = true;
+    }
     for (Hook& h : ownedHooks) {
         const vise_status_t s = place(h);
         if (s == VISE_ERR_UNAVAILABLE) return false;
-        if (s != VISE_OK) { refuse(vise_status_name(s)); return false; }
+        if (s != VISE_OK) { refuseHook(s); return false; }
     }
     showOwned = true;
     log(VISE_LOG_INFO, "%s", "hooks ready, self test passed");
@@ -751,7 +827,7 @@ bool checkSlot(Weapon& w) {
 
 // A copy of the ammo's own limit list goes in place of the old one, so no other item can be affected.
 // 1 raised now, 0 not there yet, -1 not as expected (found says what is there)
-int writeLimit(uintptr_t db, Weapon& w, int& found) {
+template <class T> int writeLimit(uintptr_t db, T& w, int& found) {
     Header h{};
     const uintptr_t def = itemDef(db, w.ammo);
     if (!def) return 0;
@@ -778,9 +854,14 @@ void raiseEarly(uintptr_t db) {
             w.earlyDb.store(db, std::memory_order_release);
         if (w.on && w.category) openSlot(db, w);  // before the save is loaded, or a bought one would not fit
     }
+    for (AmmoLimit& a : ammoLimits) {
+        int found = 0;
+        if (a.maxAmmo > a.stockMax && a.earlyDb.load(std::memory_order_acquire) != db && writeLimit(db, a, found) == 1)
+            a.earlyDb.store(db, std::memory_order_release);
+    }
 }
 // A surprise here only switches this part off.
-void raiseLimit(Weapon& w) {
+template <class T> void raiseLimit(T& w) {
     uintptr_t db = 0;
     if (w.limitOff || w.maxAmmo <= w.stockMax || !rd(base + kItemDb, db) || !db || db == w.limitDb) return;
     const bool early = w.earlyDb.load(std::memory_order_acquire) == db;
@@ -788,7 +869,7 @@ void raiseLimit(Weapon& w) {
     const int done = early ? 1 : writeLimit(db, w, found);
     if (!done) return;  // not loaded yet
     if (done < 0) {
-        log(VISE_LOG_WARN, "%s: carry limit left alone: expected %u, found %d", w.name, w.stockMax, found);
+        log(VISE_LOG_WARN, "%s: carry limit left alone: expected %u, found %d. Another mod may have changed it", w.name, w.stockMax, found);
         w.limitOff = true;
         return;
     }
@@ -796,7 +877,7 @@ void raiseLimit(Weapon& w) {
     uint64_t r = 0;
     if (!call(N_SLOT_MAX, a, 3, &r, 1) || static_cast<uint32_t>(r) != w.maxAmmo) {
         publish(base + kItemDb, db, w.limitField, w.limitNew, w.limitOld.ptr, w.limitOld.count);
-        log(VISE_LOG_WARN, "%s: carry limit taken back, the game does not read the new value", w.name);
+        log(VISE_LOG_WARN, "%s: carry limit taken back, the game does not read the new value. Another mod may set ammo limits too, for example vi-ammo-capacity", w.name);
         w.limitOff = true;
         return;
     }
@@ -1124,6 +1205,7 @@ void watchPlayer() {
         w.owned = now;
         w.lastAmmo = count;
     }
+    if (const uint32_t n = stayed.exchange(0, std::memory_order_relaxed); n && !stayedLogged) { stayedLogged = true; log(VISE_LOG_INFO, "melee weapons stay with the player at a car: %u", n); }
     if (const uint32_t k = keptKey.exchange(0, std::memory_order_relaxed); k && !keptLogged) { keptLogged = true; log(VISE_LOG_INFO, "melee weapon %08X kept above the melee limit", k); }
     if (const uint32_t k = refusedKey.exchange(0, std::memory_order_acquire))
         for (Weapon& w : weapons) if (w.key == k && !w.refusedLogged) { w.refusedLogged = true; log(VISE_LOG_INFO, "%s: the game says it does not fit (%X)", w.name, refusedAt.load(std::memory_order_relaxed)); }
@@ -1241,6 +1323,12 @@ void watchLoader() {
         if (const vise_status_t f = place(fitsHook); f != VISE_OK) log(VISE_LOG_WARN, "melee weapons above the game's own limit may be lost when a save is loaded (%s)", vise_status_name(f));
 }
 
+// Otherwise the log would stay silent while nothing appears in the shop. Once, after about two minutes in the game.
+bool allAmmo = false, alone = false;  // [max_ammo] is on; nothing to sell beside it
+int waited = 0;
+void stillWaiting(const char* what) {
+    if (++waited == 120) log(VISE_LOG_WARN, "still waiting for %s, nothing is in the shop yet. If it stays like this, try it without other mods", what);
+}
 void work() {
     if (!base) {
         vise_target_image_info_v1 img;
@@ -1248,21 +1336,33 @@ void work() {
         if (game < 0) {
             char why[96];
             std::snprintf(why, sizeof(why), "other game build (%llu bytes, time stamp %08X)", static_cast<unsigned long long>(img.image_size), img.coff_timestamp);
-            return refuse(why);
+            return refuse(why, "it needs GTA VI 1.0.2.1");
         }
         if (!game) return;
     }
     readLanguage();
+    for (AmmoLimit& a : ammoLimits) raiseLimit(a);  // needs none of the shop's hooks
     // Hooks first: without them the shop would only show the weapons as sold out.
-    if (!hooksReady && !(hooksReady = install())) return;
+    if (!hooksReady && !(hooksReady = install())) {
+        if (!stopped) stillWaiting("the weapon data or a free moment for the hooks");
+        return;
+    }
     bool ready = true, any = false;
     for (Weapon& w : weapons) {
         ready = prepare(w) && ready;
         if (stopped) return;
         any = any || w.on;
     }
-    if (!any) return refuse("no weapon left to sell");
-    if (ready && addToShop() == 1) addToLocker();
+    if (!any && !allAmmo) return refuse("no weapon left to sell", "all are switched off in the .ini or were left out");
+    if (!any) {
+        if (!alone) log(VISE_LOG_INFO, "%s", "no weapon left to sell, only the ammo limits stay active");
+        alone = true;
+        return;
+    }
+    if (!ready) return stillWaiting("the unlocks and prices");
+    const int added = addToShop();
+    if (added == 1) addToLocker();
+    else if (!added) stillWaiting("the shop's menu");
 }
 
 void VISE_CALL tick(void*, double dt) {
@@ -1346,12 +1446,18 @@ bool showNotice(const vise_host_api_v1* host) {
 void readIni() {
     char path[MAX_PATH]{};
     if (!beside("special-weapons-buyable.ini", path)) return;
+    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) log(VISE_LOG_WARN, "%s", "special-weapons-buyable.ini not found beside the .asi, using the defaults");
     if (const UINT n = GetPrivateProfileIntA("melee", "carry", static_cast<INT>(meleeMax), path); n >= 1 && n <= 10) meleeMax = n;
+    const auto read = [&](const char* section, const char* k, uint32_t lo, uint32_t hi, uint32_t& v) {
+        const UINT n = GetPrivateProfileIntA(section, k, static_cast<INT>(v), path);
+        if (n >= lo && n <= hi) v = n;
+        else log(VISE_LOG_WARN, "[%s] %s=%d ignored, allowed is %u to %u", section, k, static_cast<int>(n), lo, hi);
+    };
+    allAmmo = GetPrivateProfileIntA("max_ammo", "enabled", 0, path) == 1;  // off unless asked for
+    if (allAmmo) for (AmmoLimit& a : ammoLimits) read("max_ammo", a.key, a.stockMax, kMostAmmo, a.maxAmmo);
+    log(VISE_LOG_INFO, "ammo limits of the game's own weapons: %s", allAmmo ? "on, values from [max_ammo]" : "off (enabled=0 in [max_ammo])");
     for (Weapon& w : weapons) {
-        const auto number = [&](const char* k, uint32_t lo, uint32_t hi, uint32_t& v) {
-            const UINT n = GetPrivateProfileIntA(w.section, k, static_cast<INT>(v), path);
-            if (n >= lo && n <= hi) v = n;
-        };
+        const auto number = [&](const char* k, uint32_t lo, uint32_t hi, uint32_t& v) { read(w.section, k, lo, hi, v); };
         uint32_t on = 1;
         number("enabled", 0, 1, on);
         w.on = on != 0;
@@ -1372,7 +1478,7 @@ void readIni() {
             number("ammo_pack", 1, w.stockMax, w.pack);
             number("ammo_price", 1, 100000, w.ammoPrice);
         }
-        if (w.ammo) number("ammo_max", w.stockMax, 999, w.maxAmmo);
+        if (w.ammo) number("ammo_max", w.stockMax, kMostAmmo, w.maxAmmo);
         char name[sizeof(w.label)]{};
         if (GetPrivateProfileStringA(w.section, w.ammo ? "ammo_name" : "name", "", name, sizeof(name), path) && std::strcmp(name, w.label)) {
             std::memcpy(w.label, name, sizeof(name));
@@ -1386,7 +1492,13 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     if (!host || !info || host->abi_major != 1 || host->abi_minor < 6 ||
         host->size < offsetof(vise_host_api_v1, unregister_hook) + sizeof(host->unregister_hook) || !host->log || !host->register_tick ||
         !host->invoke_native || !host->target_image || !host->register_hook || !host->unregister_hook || !host->query_capability)
+    {
+        if (host && host->abi_major == 1 && host->size >= offsetof(vise_host_api_v1, log) + sizeof(host->log) && host->log) {
+            api = host;
+            log(VISE_LOG_WARN, "%s", "inactive: this VISE is too old for the mod, update VISE");
+        }
         return VISE_ERR_ABI_MISMATCH;
+    }
     api = host;
     info->size = sizeof(*info);
     info->abi_major = 1;
@@ -1397,15 +1509,17 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     int32_t hooks = 0;
     host->query_capability(host->ctx, sv("hooks"), &hooks);
     if (!hooks) {
-        log(VISE_LOG_WARN, "%s", "inactive: VISE reports no hooks capability");
+        log(VISE_LOG_WARN, "%s", "inactive: VISE reports no hooks capability, update VISE");
         return VISE_ERR_NOT_SUPPORTED;
     }
     if (char old[160]; oldPlugins(old)) {
         log(VISE_LOG_WARN, "inactive: delete %s, this mod replaces it", old);
         return showNotice(host) ? VISE_OK : VISE_ERR_ALREADY_REGISTERED;  // the notice needs a loaded plugin
     }
-    readIni();
     log(VISE_LOG_INFO, "Special Weapons Buyable %s loaded", kVersion);
+    readIni();
+    if (char other[MAX_PATH]; GetModuleHandleA("vi-ammo-capacity.asi") || (beside("vi-ammo-capacity.asi", other) && GetFileAttributesA(other) != INVALID_FILE_ATTRIBUTES))
+        log(VISE_LOG_WARN, "%s", "vi-ammo-capacity.asi is installed too. Both mods set ammo limits, use only one of them");
     for (const Weapon& w : weapons)
         if (w.on && w.thrown) log(VISE_LOG_INFO, "%s: $%u each, up to %u", w.name, w.ammoPrice, w.maxAmmo);
         else if (w.on && !w.ammo) log(VISE_LOG_INFO, "%s: $%u", w.name, w.price);
