@@ -164,7 +164,12 @@ static void menuDb() {
 static u8 gFits(u8*, u8*, void*, u8); static int meleeCount; static bool toolRefused;
 // The game puts a loaded database in place; what it reads right then is what a save is cut down to.
 static int cutFlare, cutCoil;
-static bool gMount(u8* loader, u64* res) { *reinterpret_cast<u64*>(loader + 0xC50) = *res; if (loader == G + 0xABB6950) { cutFlare = limit(FA); cutCoil = limit(CA); slotsEarly = canSlots().size(); } return true; }
+// Parq and ViceGarage keep a thread that copies the item table, adds its garages and puts the copy in place, at any moment once the game shows the database.
+static bool copyRace; static u64 copied;
+static int settled; static void gSettle(u8* loader, u64*, u64) { settled++; if (copied) reinterpret_cast<H*>(*reinterpret_cast<u64*>(loader + 0xC50) + 0x58)->ptr = copied; copied = 0; }
+static bool gMount(u8* loader, u64* res) { const u64 old = *reinterpret_cast<u64*>(loader + 0xC50); *reinterpret_cast<u64*>(loader + 0xC50) = *res;
+    if (copyRace) { const H h = *reinterpret_cast<H*>(*res + 0x58); u8* c = arr<u8>(h.n * 0x68); memcpy(c, reinterpret_cast<void*>(h.ptr), h.n * size_t{0x68}); copied = reinterpret_cast<u64>(c); }
+    reinterpret_cast<void (*)(u8*, u64*, u64)>(G + 0x58A5EB0)(loader, res, old); if (loader == G + 0xABB6950) { cutFlare = limit(FA); cutCoil = limit(CA); slotsEarly = canSlots().size(); } return true; }
 static void world() {
     for (auto& f : fnAt) (void)f; fnAt.clear(); hooked.clear(); before.clear(); L.clear(); texts.clear(); visePrice.clear(); nTicks = 0; own[0] = own[1] = stored[0] = stored[1] = rootOfFlare = false; ammoCount = 0; refuseInner = 0; ownHoming = false; loaded = RA; soon = 0; stuck = ownMelee = false; homingRockets = rpgRockets = 0; ammoSets = 0; for (bool& b : ownToy) b = false; for (bool& b : storedToy) b = false;
     inHand = pistolLoad = pistolSoon = 0; rubber = pistolRounds = pistolSets = 0;
@@ -180,6 +185,7 @@ static void world() {
     func(0x1614B50, {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x81, 0xEC, 0xF8, 0x01, 0x00, 0x00}, {0x48, 0x81, 0xC4, 0xF8, 0x01, 0x00, 0x00, 0x5B, 0x5D, 0x5F, 0x5E, 0x41, 0x5E, 0x41, 0x5F}, reinterpret_cast<void*>(&gFits)); meleeCount = 0; toolRefused = false;
     func(0x4AB2EC0, {0x56, 0x57, 0x48, 0x83, 0xEC, 0x48}, {0x48, 0x83, 0xC4, 0x48, 0x5F, 0x5E}, &gAmmoOf);
     func(0x58A5DF0, {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x02, 0x48, 0x85, 0xC0}, {0x48, 0x83, 0xC4, 0x20, 0x5B, 0x5F, 0x5E, 0x41, 0x5E, 0x41, 0x5F}, &gMount);
+    func(0x58A5EB0, {0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8D, 0x71, 0x30, 0x48, 0x89, 0xCF}, {0x48, 0x83, 0xC4, 0x28, 0x5B, 0x5F, 0x5E, 0x41, 0x5E}, &gSettle);
     // Root starts with sub rsp,28h; call 81790h; ... The code behind the call undoes both and goes on.
     const u8 rootHead[] = {0x48, 0x83, 0xEC, 0x28, 0xE8, 0x17, 0xE3, 0x5C, 0xFB, 0x48, 0x85, 0xC0, 0x74, 0x08, 0x8B, 0x40, 0x70};
     memcpy(commit(0x4AB3470, 64), rootHead, sizeof(rootHead)); (void)0;
@@ -375,6 +381,7 @@ int main(int argc, char** argv) {
             C(rootOf(FL) == (own[0] ? 0 : FL) && rootOf(CO) == (own[1] ? 0 : CO) && rootOf(PI) == 0xB4728725 && rootOf(W1) == 0xD01BFE8C);
             C(shopSeesOwned(0, FL) == own[0] && shopSeesOwned(1, CO) == own[1]);
         }
+        C(has("] set up in ") == 1);
         const size_t lines = L.size(); run(20); C(L.size() == lines && source->n == 120);
         ammoCount = 7; run(1); C(has("Flare Gun: ammo 0 -> 7") == 1 && has("Coil Shocker: ammo 0 -> 7") == 1);
         menuDb(); run(3); checkGun(CO); checkGun(FL); checkLocker(true); checkLauncher(HO_, HR, HA, 22000, 1, 400, 5); checkLauncher(SP, SR, SA, 150, 1, 3, 10); checkThrown(MO, MA, 75, 5); checkThrown(FB, FBA, 30, 5); C(source->n == 120 && page(ammoNode).size() == 15); drop(p); puts("ok defaults");
@@ -420,11 +427,37 @@ int main(int argc, char** argv) {
         L.clear(); old.size = 16; C(init(&old, &info) == VISE_ERR_ABI_MISMATCH && L.empty()); old = HO; old.abi_major = 2; C(init(&old, &info) == VISE_ERR_ABI_MISMATCH && L.empty()); FreeLibrary(h); DeleteFileA(to.c_str());
         std::string none = "[max_ammo]\r\nenabled=1\r\npistol=500\r\n";  // nothing to sell: the limits alone still work
         for (const char* n : {"coil_shocker", "flare_gun", "molotov", "flash_grenade", "homing_launcher", "speargun", "baseball_bat", "aluminum_bat", "machete", "pool_cue", "driver", "iron", "wedge", "putter", "mini_putter", "tennis_racket", "gas_can", "wheee_disc", "basketball", "football", "mini_football", "volleyball", "rubber_pistol_ammo", "rubber_rifle_ammo", "soft_shotgun_ammo", "soft_sniper_ammo"}) none += std::string("[") + n + "]\r\nenabled=0\r\n";
-        world(); p = load(from, to, none.c_str()); run(140); C(limit(PA) == 500 && has("stopped") == 0 && has("only the ammo limits") == 1 && has("still waiting") == 0 && before.count(0x58A5DF0) == 1); untouched(FL, FA); drop(p);
+        world(); p = load(from, to, none.c_str()); run(140); C(limit(PA) == 500 && has("stopped") == 0 && has("only the ammo limits") == 1 && has("still waiting") == 0 && before.count(0x58A5EB0) == 1 && before.count(0x58A5DF0) == 1); untouched(FL, FA); drop(p);
         none.replace(none.find("=1"), 2, "=0"); world(); p = load(from, to, none.c_str()); run(4); C(limit(PA) == 100 && has("stopped: no weapon left to sell") == 1); drop(p); puts("ok log hints");
     }
-    {   // a different start of that function: the limits come with the first tick as before
-        world(); G[0x58A5DF0] ^= 1; Plugin p = load(from, to, nullptr); run(4); C(limit(FA) == 18 && limit(CA) == 36 && has("cut down") == 1 && has("stopped") == 0); drop(p); puts("ok no early hook");
+    // Another mod has a jump at the start of one of the two functions (Leonida Outfitters: the outer one). The other one does, and
+    // the byte is put back before the load only because the jump's target is not there in this test.
+    for (const u64 taken : {0x58A5DF0ull, 0x58A5EB0ull}) {
+        world(); u64& db = at<u64>(0xABB75A0); u64 res[2] = {db, 0}; db = 0; cutFlare = cutCoil = settled = 0; G[taken] ^= 1; Plugin p = load(from, to, nullptr); G[taken] ^= 1; commit(0xABB6950, 0xC58);
+        C(before.size() >= 1 && before.count(taken) == 0 && has("cut down") == 0);
+        const auto mount = [&] { return reinterpret_cast<bool (*)(u8*, u64*)>(G + 0x58A5DF0)(G + 0xABB6950, res); };
+        C(mount() && settled == 1 && cutFlare == 18 && cutCoil == 36); run(4); C(has("before the save") == 2 && has("stopped") == 0); checkGun(FL);
+        int n; limits(FA, n)[1].max = 6; C(limit(FA) == 6 && mount() && cutFlare == 18);  // a new database where the old one was
+        drop(p); printf("ok early limit beside another mod %llX\n", taken);
+    }
+    {   // the raised limit is gone again at the first look: put back, not given up
+        world(); u64& db = at<u64>(0xABB75A0); u64 res[2] = {db, 0}; db = 0; Plugin p = load(from, to, nullptr); commit(0xABB6950, 0xC58);
+        C(reinterpret_cast<bool (*)(u8*, u64*)>(G + 0x58A5DF0)(G + 0xABB6950, res)); int n; limits(FA, n)[1].max = 6; run(6);
+        C(limit(FA) == 18 && limit(CA) == 36 && has("Flare Gun: the game reads a carry limit of 6 instead of 18") == 1 && has("at another try") == 1 && has("taken back") == 0); checkGun(FL); drop(p); puts("ok limit put back");
+    }
+    {   // the item table is copied while the limits are raised, and the copy goes in afterwards
+        world(); u64& db = at<u64>(0xABB75A0); u64 res[2] = {db, 0}; db = 0; G[0x58A5DF0] ^= 1; Plugin p = load(from, to, nullptr); G[0x58A5DF0] ^= 1; commit(0xABB6950, 0xC58);
+        copyRace = true; reinterpret_cast<bool (*)(u8*, u64*)>(G + 0x58A5DF0)(G + 0xABB6950, res); copyRace = false; C(cutFlare == 18 && cutCoil == 36); run(4);
+        C(limit(FA) == 18 && limit(CA) == 36 && limit(RV) == 60 && has("before the save") == 2 && has("trying again") == 0); checkGun(FL); drop(p); puts("ok table copied meanwhile");
+    }
+    {   // two items with one list: only ours is raised
+        world(); u64 row[2] = {}; const H t = *reinterpret_cast<H*>(at<u64>(0xABB75A0) + 0x58);
+        for (int i = 0; i < t.n; i++) { const u64 r = t.ptr + i * u64{0x68}; const u32 k = *reinterpret_cast<u32*>(r); if (k == FA) row[0] = r; if (k == RV) row[1] = r; }
+        C(row[0] && row[1]); *reinterpret_cast<H*>(row[1] + 0x48) = *reinterpret_cast<H*>(row[0] + 0x48);
+        Plugin p = load(from, to, nullptr); run(4); C(limit(FA) == 18 && limit(RV) == 6 && limit(CA) == 36); checkGun(FL); drop(p); puts("ok shared list");
+    }
+    {   // a different start of both functions: the limits come with the first tick as before
+        world(); G[0x58A5DF0] ^= 1; G[0x58A5EB0] ^= 1; Plugin p = load(from, to, nullptr); run(4); C(limit(FA) == 18 && limit(CA) == 36 && has("cut down") == 1 && has("stopped") == 0); drop(p); puts("ok no early hook");
     }
     {   // a different pistol page in the weapon locker costs only that page
         world(); *reinterpret_cast<u32*>(lockerNode) = 1; Plugin p = load(from, to, nullptr); run(10); checkGun(CO); checkGun(FL);
@@ -587,7 +620,7 @@ int main(int argc, char** argv) {
         world(); *reinterpret_cast<u32*>(thrownNode) = 1; p = load(from, to, nullptr); run(4); C(has("left out") == 2 && has("stopped") == 0 && !sourceNode(MA) && !sourceNode(FBA) && page(thrownNode).size() == 2); checkGun(FL); checkGun(CO); drop(p); puts("ok thrown left out");
     }
     {   // native runners such as Tequila append sections: larger image, same game
-        world(); imageSize = 185020416; Plugin p = load(from, to, nullptr); run(4); C(has("stopped") == 0 && has("left out") == 0 && before.count(0x58A5DF0) == 1 && has("cut down") == 0 && has("185020416") == 1); checkGun(FL); checkGun(CO); drop(p);
+        world(); imageSize = 185020416; Plugin p = load(from, to, nullptr); run(4); C(has("stopped") == 0 && has("left out") == 0 && before.count(0x58A5EB0) == 1 && before.count(0x58A5DF0) == 1 && has("cut down") == 0 && has("185020416") == 1); checkGun(FL); checkGun(CO); drop(p);
         // a smaller image or another time stamp is another game: nothing is touched, and the log says what was found
         for (int bad = 0; bad < 3; bad++) {
             world(); imageSize = bad == 0 ? 184995839 : bad == 1 ? 184995840 : 185020416; imageStamp = bad ? 0x6AF783D5 : 0x6AF783D4; p = load(from, to, nullptr); run(4);

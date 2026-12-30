@@ -46,7 +46,7 @@
 
 namespace {
 // Releases have a number only. Test builds keep the last release's number and count up: "1.1.0 build 1".
-constexpr const char* kVersion = "1.4.0-beta.1";
+constexpr const char* kVersion = "1.4.0-beta.2";
 
 constexpr uint32_t kPistol = 0xA0F6D6A7, kPistolRoot = 0xB4728725, kW10 = 0x241C85A2, kW10Root = 0xD01BFE8C;
 constexpr uint32_t kTemplate = 0x64356159 /* ammo_revolver */, kCostFree = 0x3B79583B, kCostShop = 0xC96FEC6B, kCash = 0x7C407083;
@@ -67,7 +67,7 @@ constexpr uint64_t kImageSize = 184995840;
 constexpr uint32_t kImageStamp = 0x6AF783D4;
 constexpr uintptr_t kCostDb = 0x0ABB9AA8, kMenuDb = 0x0ABB8E50, kUnlockDb = 0x0A922F90, kItemDb = 0x0ABB75A0, kAlloc = 0x04D9C140;
 constexpr uint64_t kRootRva = 0x04AB3470, kCountRva = 0x03EA83F0, kEntryRva = 0x03EA8280,
-                   kInUseRva = 0x03EA7A50, kGetRva = 0x03EA7E90, kMountRva = 0x058A5DF0, kAmmoOfRva = 0x04AB2EC0,
+                   kInUseRva = 0x03EA7A50, kGetRva = 0x03EA7E90, kMountRva = 0x058A5DF0, kSettleRva = 0x058A5EB0 /* called by the mount function only, at its end */, kAmmoOfRva = 0x04AB2EC0,
                    kSpecRva = 0x00081790 /* called by the root function, see kRootHead */, kInventoryRva = 0x00B44D50, kIsMeleeRva = 0x04A8B250, kSelectionRva = 0x04A8B730, kIsToolRva = 0x04A8AF50, kGroupRva = 0x04A87C60, kCarriedInRva = 0x04A87CC0, kFitsRva = 0x01614B50, kCarRva = 0x044C2650;
 constexpr uintptr_t kInventories = 0x0A922BD8;  // all inventories, by number
 // The game asks at these places whether a weapon that is already the player's may stay: when one is added, when the ones
@@ -120,12 +120,10 @@ struct Weapon {
     bool stowable = stow, stowLogged = false;
     bool on = true, limitOff = false, textDone = false, ammoOk = false;
     uintptr_t weaponCostDb = 0, rootCostDb = 0, ammoCostDb = 0, limitDb = 0, slotDb = 0;
-    int owned = -1, lastAmmo = -1, loadTries = 0;
+    int owned = -1, lastAmmo = -1, loadTries = 0, limitTries = 0;
     bool loadLogged = false, refusedLogged = false, awayLogged = false;
     std::atomic<bool> sell{false};
-    // The raised limit: where it was put and what was there. Written before earlyDb when the game's loader did it.
-    uintptr_t limitField = 0;
-    Header limitOld{}, limitNew{};
+    uintptr_t limitAt = 0;  // where the raised limit is; written before earlyDb when the game's loader did it
     std::atomic<uintptr_t> earlyDb{0};
 };
 Weapon weapons[] = {
@@ -173,8 +171,8 @@ struct AmmoLimit {
     const char *name, *key;
     uint32_t ammo, stockMax, maxAmmo = stockMax;
     bool limitOff = false;
-    uintptr_t limitDb = 0, limitField = 0;
-    Header limitOld{}, limitNew{};
+    int limitTries = 0;
+    uintptr_t limitDb = 0, limitAt = 0;
     std::atomic<uintptr_t> earlyDb{0};
 };
 AmmoLimit ammoLimits[] = {
@@ -320,6 +318,15 @@ bool mountDetour(void* loader, const uintptr_t* loaded) {
     if (items && rd(base + kItemDb, db) && db) raiseEarly(db);
     return r;
 }
+// The same moment, seen from the last function the one above calls: the new database is in place, the save is not loaded yet.
+// Beside the hook above as a second look; alone where another mod (Leonida Outfitters) has that function already.
+using SettleFn = void (*)(void*, const uintptr_t*, uintptr_t);
+SettleFn settleOriginal = nullptr;
+void settleDetour(void* loader, const uintptr_t* loaded, uintptr_t old) {
+    uintptr_t db = 0;
+    if (reinterpret_cast<uintptr_t>(loader) == base + kItemLoader && rd(base + kItemDb, db) && db) raiseEarly(db);
+    settleOriginal(loader, loaded, old);
+}
 
 using AmmoOfFn = uint32_t (*)(uint32_t);
 AmmoOfFn ammoOfOriginal = nullptr;
@@ -444,6 +451,8 @@ constexpr uint8_t kMountHead[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48
 constexpr uint8_t kAmmoOfHead[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x48};
 #define HOOK(rva, head, detour, original) {rva, head, sizeof(head), reinterpret_cast<void*>(&detour), reinterpret_cast<void**>(&original), {}, false}
 Hook rootHook = HOOK(kRootRva, kRootHead, rootDetour, rootOriginal);
+constexpr uint8_t kSettleHead[] = {0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8D, 0x71, 0x30, 0x48, 0x89, 0xCF};
+Hook settleHook = HOOK(kSettleRva, kSettleHead, settleDetour, settleOriginal);
 Hook mountHook = HOOK(kMountRva, kMountHead, mountDetour, mountOriginal);
 Hook ammoOfHook = HOOK(kAmmoOfRva, kAmmoOfHead, ammoOfDetour, ammoOfOriginal);
 bool ammoOfTried = false;
@@ -483,6 +492,7 @@ void refuse(const char* why, const char* hint = kStopHint) {
     unhook(ownedHooks[1]);
     unhook(ownedHooks[0]);
     unhook(rootHook);
+    unhook(settleHook);
     unhook(mountHook);
     unhook(ammoOfHook);
     unhook(fitsHook);
@@ -522,6 +532,12 @@ vise_status_t place(Hook& h) {
     return s;
 }
 // true when the hooks are in place; false means later or refused
+double msSince(LARGE_INTEGER t) {
+    LARGE_INTEGER now{}, f{};
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&f);
+    return static_cast<double>(now.QuadPart - t.QuadPart) * 1000.0 / static_cast<double>(f.QuadPart);
+}
 bool install() {
     uint32_t p = 0, t = 0, f = 0;
     if (!root(kPistol, p) || !root(kW10, t) || !p) return false;  // weapon data not there yet
@@ -825,7 +841,27 @@ bool checkSlot(Weapon& w) {
     return true;
 }
 
-// A copy of the ammo's own limit list goes in place of the old one, so no other item can be affected.
+// Whether another item has the same limit list. In doubt yes.
+bool sharedList(uintptr_t db, uintptr_t def, uintptr_t list) {
+    Header items{};
+    if (!rd(db + 0x58, items)) return true;
+    uint8_t rows[64 * 0x68];
+    for (uint32_t i = 0; i < items.count; i += 64) {
+        const uint32_t n = items.count - i < 64 ? items.count - i : 64;
+        if (!rdraw(items.ptr + i * uintptr_t{0x68}, rows, n * size_t{0x68})) return true;
+        for (uint32_t j = 0; j < n; j++) {
+            uintptr_t p = 0;
+            uint32_t a = 0, b = 0;
+            std::memcpy(&p, rows + j * 0x68 + 0x48, sizeof(p));
+            if (p != list) continue;
+            std::memcpy(&a, rows + j * 0x68, sizeof(a));
+            if (!rd(def - 8, b) || a != b) return true;
+        }
+    }
+    return false;
+}
+// The number itself is changed, not the item's row: Parq and ViceGarage swap the whole table for a copy at any moment, and a
+// change to the old row would be lost. Only where another item has the same list does a copy of it go in the row.
 // 1 raised now, 0 not there yet, -1 not as expected (found says what is there)
 template <class T> int writeLimit(uintptr_t db, T& w, int& found) {
     Header h{};
@@ -838,25 +874,27 @@ template <class T> int writeLimit(uintptr_t db, T& w, int& found) {
     if (shape) for (int i = 0; i < h.count; i++) if (list[i].slot == kAmmoSlot) at = i;
     found = at < 0 ? -1 : static_cast<int>(list[at].max);
     if (at < 0 || list[at].max != w.stockMax) return -1;
-    list[at].max = w.maxAmmo;
-    const uintptr_t fresh = gameAlloc(h.count * sizeof(SlotLimit));
-    if (!fresh || !wrraw(fresh, list, h.count * sizeof(SlotLimit)) || !swapList(def + 0x40, h, fresh, h.count)) return 0;
-    w.limitField = def + 0x40;
-    w.limitOld = h;
-    w.limitNew = Header{fresh, h.count, h.count, h.rest};
+    uintptr_t mine = h.ptr;
+    if (sharedList(db, def, h.ptr)) {
+        mine = gameAlloc(h.count * sizeof(SlotLimit));
+        if (!mine || !wrraw(mine, list, h.count * sizeof(SlotLimit)) || !swapList(def + 0x40, h, mine, h.count)) return 0;
+    }
+    w.limitAt = mine + at * sizeof(SlotLimit) + offsetof(SlotLimit, max);
+    if (!wr(w.limitAt, static_cast<int64_t>(w.maxAmmo))) return 0;
     return 1;
 }
 // Called from the game's loader: no natives and no log here, raiseLimit checks and reports it later.
+// Always looks at the list itself: a new database can have the address of an old one. A raised limit is left as it is.
 void raiseEarly(uintptr_t db) {
     for (Weapon& w : weapons) {
         int found = 0;
-        if (w.on && w.maxAmmo > w.stockMax && w.earlyDb.load(std::memory_order_acquire) != db && writeLimit(db, w, found) == 1)
+        if (w.on && w.maxAmmo > w.stockMax && writeLimit(db, w, found) == 1)
             w.earlyDb.store(db, std::memory_order_release);
         if (w.on && w.category) openSlot(db, w);  // before the save is loaded, or a bought one would not fit
     }
     for (AmmoLimit& a : ammoLimits) {
         int found = 0;
-        if (a.maxAmmo > a.stockMax && a.earlyDb.load(std::memory_order_acquire) != db && writeLimit(db, a, found) == 1)
+        if (a.maxAmmo > a.stockMax && writeLimit(db, a, found) == 1)
             a.earlyDb.store(db, std::memory_order_release);
     }
 }
@@ -866,7 +904,8 @@ template <class T> void raiseLimit(T& w) {
     if (w.limitOff || w.maxAmmo <= w.stockMax || !rd(base + kItemDb, db) || !db || db == w.limitDb) return;
     const bool early = w.earlyDb.load(std::memory_order_acquire) == db;
     int found = 0;
-    const int done = early ? 1 : writeLimit(db, w, found);
+    int done = early && !w.limitTries ? 1 : writeLimit(db, w, found);
+    if (w.limitTries && done < 0 && found == static_cast<int>(w.maxAmmo)) done = 1;  // ours is still there
     if (!done) return;  // not loaded yet
     if (done < 0) {
         log(VISE_LOG_WARN, "%s: carry limit left alone: expected %u, found %d. Another mod may have changed it", w.name, w.stockMax, found);
@@ -875,14 +914,21 @@ template <class T> void raiseLimit(T& w) {
     }
     const uint64_t a[3] = {w.ammo, kAmmoSlot, 0};
     uint64_t r = 0;
-    if (!call(N_SLOT_MAX, a, 3, &r, 1) || static_cast<uint32_t>(r) != w.maxAmmo) {
-        publish(base + kItemDb, db, w.limitField, w.limitNew, w.limitOld.ptr, w.limitOld.count);
+    const bool answered = call(N_SLOT_MAX, a, 3, &r, 1);
+    if (!answered || static_cast<uint32_t>(r) != w.maxAmmo) {
+        if (w.limitTries++ < 2) {  // another mod put its own copy of the item table in place
+            log(VISE_LOG_WARN, "%s: the game reads a carry limit of %d instead of %u, trying again (early %d)", w.name, answered ? static_cast<int>(r) : -1, w.maxAmmo, early ? 1 : 0);
+            return;
+        }
+        if (int64_t there = 0; rd(base + kItemDb, db) && w.limitAt && rd(w.limitAt, there) && there == w.maxAmmo) wr(w.limitAt, static_cast<int64_t>(w.stockMax));
         log(VISE_LOG_WARN, "%s: carry limit taken back, the game does not read the new value. Another mod may set ammo limits too, for example vi-ammo-capacity", w.name);
         w.limitOff = true;
         return;
     }
     w.limitDb = db;
-    log(VISE_LOG_INFO, "%s: carry limit %u -> %u%s", w.name, w.stockMax, w.maxAmmo, early ? ", in place before the save was loaded" : "");
+    const bool again = w.limitTries != 0;
+    w.limitTries = 0;
+    log(VISE_LOG_INFO, "%s: carry limit %u -> %u%s", w.name, w.stockMax, w.maxAmmo, again ? ", at another try" : early ? ", in place before the save was loaded" : "");
 }
 
 // 1 done, 0 later, -1 the game has no unlock record for it
@@ -1316,8 +1362,12 @@ void watchLoader() {
     vise_target_image_info_v1 img;
     const int game = findGame(img);
     if (game < 0) return;  // work() says so
-    const vise_status_t s = game ? place(mountHook) : VISE_ERR_UNAVAILABLE;
-    if (s != VISE_OK) log(VISE_LOG_WARN, "carry limits come late (%s): ammo above the game's own limit is cut down at game start", vise_status_name(s));
+    vise_status_t s = game ? place(mountHook) : VISE_ERR_UNAVAILABLE;
+    if (game && place(settleHook) == VISE_OK && s != VISE_OK) {
+        log(VISE_LOG_INFO, "carry limits: the first place in the game's loader is taken (%s), using the second", vise_status_name(s));
+        s = VISE_OK;
+    }
+    if (s != VISE_OK) log(VISE_LOG_WARN, "carry limits come late (%s): ammo above the game's own limit is cut down at game start. Another mod may be in the way", vise_status_name(s));
     else if (rd(base + kItemDb, db) && db) log(VISE_LOG_INFO, "%s", "the item database was there before this mod");
     if (game && meleeMax > 1)
         if (const vise_status_t f = place(fitsHook); f != VISE_OK) log(VISE_LOG_WARN, "melee weapons above the game's own limit may be lost when a save is loaded (%s)", vise_status_name(f));
@@ -1326,6 +1376,8 @@ void watchLoader() {
 // Otherwise the log would stay silent while nothing appears in the shop. Once, after about two minutes in the game.
 bool allAmmo = false, alone = false;  // [max_ammo] is on; nothing to sell beside it
 int waited = 0;
+double setUpMs = 0, hooksMs = 0;  // the one long pause this mod causes, for the log
+bool setUpLogged = false;
 void stillWaiting(const char* what) {
     if (++waited == 120) log(VISE_LOG_WARN, "still waiting for %s, nothing is in the shop yet. If it stays like this, try it without other mods", what);
 }
@@ -1343,7 +1395,12 @@ void work() {
     readLanguage();
     for (AmmoLimit& a : ammoLimits) raiseLimit(a);  // needs none of the shop's hooks
     // Hooks first: without them the shop would only show the weapons as sold out.
-    if (!hooksReady && !(hooksReady = install())) {
+    LARGE_INTEGER t{};
+    QueryPerformanceCounter(&t);
+    const bool had = hooksReady;
+    if (!had) hooksReady = install();
+    if (!had) hooksMs += msSince(t);
+    if (!hooksReady) {
         if (!stopped) stillWaiting("the weapon data or a free moment for the hooks");
         return;
     }
@@ -1369,7 +1426,14 @@ void VISE_CALL tick(void*, double dt) {
     if (stopped) return;
     workWait -= dt;
     ownWait -= dt;
-    if (workWait <= 0) { workWait = 1.0; work(); }
+    if (workWait <= 0) {
+        workWait = 1.0;
+        LARGE_INTEGER t{};
+        QueryPerformanceCounter(&t);
+        work();
+        if (!setUpLogged) setUpMs += msSince(t);
+        if (!setUpLogged && menuDone) { setUpLogged = true; log(VISE_LOG_INFO, "set up in %.0f ms, %.0f ms of it for the hooks", setUpMs, hooksMs); }
+    }
     if (!stopped && hooksReady && ownWait <= 0) { ownWait = 0.25; watchPlayer(); }
 }
 

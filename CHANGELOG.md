@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.0-beta.2
+
+Pre-release for testing.
+
+**Fixed**
+
+- **Ammo is no longer cut down to the game's own limits when a save is loaded beside some other mods.** Leonida Outfitters uses the same place in the game as this mod, so the higher carry limits came too late. This mod now has a second place for that. Reported by [mbilala13](https://github.com/mbilala13) ([issue 4](https://github.com/Solilord/special-weapons-buyable/issues/4)). 1.3.0 has the same problem
+- The raised limits now stay in place when another mod, such as Parq or ViceGarage, replaces the game's item list while a save is loaded
+
+Ammo that was already cut down and saved does not come back. Load an older save or buy it again.
+
+**Also**
+
+- `vise.log` now says when the second place is used, and how long the mod took to set itself up
+
 ## 1.4.0-beta.1
 
 Pre-release for testing.
