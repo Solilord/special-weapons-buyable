@@ -456,6 +456,13 @@ int main(int argc, char** argv) {
         C(row[0] && row[1]); *reinterpret_cast<H*>(row[1] + 0x48) = *reinterpret_cast<H*>(row[0] + 0x48);
         Plugin p = load(from, to, nullptr); run(4); C(limit(FA) == 18 && limit(RV) == 6 && limit(CA) == 36); checkGun(FL); drop(p); puts("ok shared list");
     }
+    {   // all hooks go in at the start, where a pause does not matter; until the self test nothing in the game is different
+        world(); std::vector<u64> all{0x4AB3470, 0x4AB2EC0, 0x4A8AF50, 0x4A87CC0, 0x4A87C60, 0x4A8B250, 0x4A8B730, 0x44C2650, 0x3EA7A50, 0x3EA8280, 0x3EA83F0, 0x58A5EB0, 0x58A5DF0};
+        const auto answers = [] { std::vector<u64> r{inner<decltype(&gAmmoOf)>(0x4AB2EC0)(HO_)}; for (u32 k : {CO, FL, HO_, SP, PI, W1, CAN}) for (u64 h : {0x4A82A90, 0x4A8AF50, 0x4A87C60}) { r.push_back(script(h, {k})); r.push_back(script(0x4A87CC0, {1, 2, 3})); } return r; };
+        const auto stock = answers(); Plugin p = load(from, to, nullptr);
+        for (u64 h : all) C(before.count(h) == 1); C(answers() == stock); const size_t n = hooked.size();
+        run(4); C(hooked.size() == n && answers() != stock && inner<decltype(&gAmmoOf)>(0x4AB2EC0)(HO_) == HA && has("self test passed") == 1 && has("stopped") == 0); checkGun(FL); drop(p); puts("ok hooks at the start");
+    }
     {   // a different start of both functions: the limits come with the first tick as before
         world(); G[0x58A5DF0] ^= 1; G[0x58A5EB0] ^= 1; Plugin p = load(from, to, nullptr); run(4); C(limit(FA) == 18 && limit(CA) == 36 && has("cut down") == 1 && has("stopped") == 0); drop(p); puts("ok no early hook");
     }

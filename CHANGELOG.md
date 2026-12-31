@@ -1,40 +1,28 @@
 # Changelog
 
-## 1.4.0-beta.2
+## 1.4.0
 
-Pre-release for testing.
-
-**Fixed**
-
-- **Ammo is no longer cut down to the game's own limits when a save is loaded beside some other mods.** Leonida Outfitters uses the same place in the game as this mod, so the higher carry limits came too late. This mod now has a second place for that. Reported by [mbilala13](https://github.com/mbilala13) ([issue 4](https://github.com/Solilord/special-weapons-buyable/issues/4)). 1.3.0 has the same problem
-- The raised limits now stay in place when another mod, such as Parq or ViceGarage, replaces the game's item list while a save is loaded
-
-Ammo that was already cut down and saved does not come back. Load an older save or buy it again.
-
-**Also**
-
-- `vise.log` now says when the second place is used, and how long the mod took to set itself up
-
-## 1.4.0-beta.1
-
-Pre-release for testing.
-
-**Carry more ammo.** You can now raise the ammo limits of the game's own weapons. Suggested by [mbilala13](https://github.com/mbilala13) ([issue 4](https://github.com/Solilord/special-weapons-buyable/issues/4)).
+**Carry more ammo.** You can now raise the ammo limits of the game's own weapons, up to 9999 each. Suggested and tested by [mbilala13](https://github.com/mbilala13) ([issue 4](https://github.com/Solilord/special-weapons-buyable/issues/4)).
 
 **New**
 
-- New section `[max_ammo]` in the settings: most ammo you can carry for pistols, revolvers, SMGs, shotguns, assault, marksman, sniper and small game rifles, machine guns, grenade launcher, RPG, grenades and sticky bombs, up to 9999 each
+- New section `[max_ammo]` in the settings: most ammo you can carry for pistols, revolvers, SMGs, shotguns, assault, marksman, sniper and small game rifles, machine guns, grenade launcher, RPG, grenades and sticky bombs
 - **Off by default.** For weapons that this mod does not sell, nothing changes until you set `enabled=1`. The values in the file are the game's own
 - Do not use it together with [vi-ammo-capacity](https://github.com/Nereziel/vi-ammo-capacity). Both mods set ammo limits, use only one of them
 
 **Fixed**
 
 - **Melee weapons no longer vanish from the weapon wheel at a car.** With several melee weapons, closing the wheel next to a car put all but one into the trunk. They now stay with you. To put one away, use the weapon locker
+- **Ammo is no longer cut down to the game's own limits when a save is loaded beside some other mods**, for example Leonida Outfitters or Parq. Ammo that was already cut down and saved does not come back: load an older save or buy it again
+- **Much shorter stutter when the mod sets itself up**, about 0.2 instead of 1.5 seconds in a test. The game takes about that much longer to start instead
 
 **Also**
 
 - `ammo_max` of this mod's weapons now goes up to 9999 instead of 999
+- Rubber Pistol Ammo also works in the **Girardi ES18**. It always did, but the list of weapons did not say so. Found by mbilala13
 - `vise.log` now says more clearly why the mod is off or something is missing, and what to do: VISE too old, another mod at the same place in the game, `vi-ammo-capacity` installed too, `.ini` missing or a value out of range
+
+An old `.ini` still works. To raise the limits of the game's own weapons, take the new file and enter your own values again.
 
 ## 1.3.0
 

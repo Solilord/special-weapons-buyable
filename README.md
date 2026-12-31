@@ -46,7 +46,7 @@ Carry limits include the magazine. All prices and limits can be changed, see [Se
 
 | Ammo | Works only in | Price | You can carry |
 |---|---|---|---|
-| **Rubber Pistol Ammo** | Scorpio Nipper .38, Girardi ES9, Klose K17, Klose K17 MCD | 50 rounds for $36 | 100 |
+| **Rubber Pistol Ammo** | Scorpio Nipper .38, Girardi ES9, Girardi ES18, Klose K17, Klose K17 MCD | 50 rounds for $36 | 100 |
 | **Rubber Assault Rifle Ammo** | Duke 556 | 30 rounds for $32 | 300 |
 | **Non-Lethal Shotgun Ammo** | Fortune & Son Moreland 850, Fortune & Son Gorse 425 | 10 shells for $22 | 100 |
 | **Sniper Rifle Non-Lethal Ammo** | Fortune & Son Laird 350 | 20 rounds for $45 | 80 |
@@ -70,7 +70,7 @@ Carry limits include the magazine. All prices and limits can be changed, see [Se
 
 **Choose how much ammo you can carry for the game's own weapons**, from pistol rounds to rockets and grenades, up to 9999 each. Buying and picking up ammo follow your values.
 
-> **⚠️ Off by default.** For weapons that this mod does not sell, nothing changes until you switch it on yourself. In the pre-release for now.
+> **⚠️ Off by default.** For weapons that this mod does not sell, nothing changes until you switch it on yourself.
 
 ### How to switch it on
 
@@ -166,7 +166,7 @@ The screenshots show the German version of the game. Those of the Coil Shocker w
 ## <img src="docs/icons/requirements.svg" alt="" width="22"> Requirements
 
 - GTA VI **1.0.2.1** on PC, offline. On any other game build the plugin switches itself off.
-- **[VISE](https://github.com/letilav0/VISE) on Windows, required.** It loads the mod and has to work before you install it. Some runners already include it. Tested with VISE **0.9.10** on Anachronic 1.0.3. A user confirmed it with VISE 1.2.1 on Tequila 0.8.2. Other versions and runners are untested.
+- **[VISE](https://github.com/letilav0/VISE) on Windows, required.** It loads the mod and has to work before you install it. Some runners already include it. Tested with VISE **0.9.10** on Anachronic 1.0.3. A user confirmed it with VISE 1.2.1 on Tequila 0.8.2. 1.4.0 was tested on Suspect 3.2.1, and a user tested its pre-release with VISE 1.2.0 on VODKA 0.9.2 beside Leonida Outfitters. Other versions and runners are untested.
 
 ## <img src="docs/icons/install.svg" alt="" width="22"> Install
 
@@ -243,6 +243,7 @@ First look into `vise.log` next to your runner's `.exe`. Lines with `[SpecialWea
 | `stopped: other game build` | not GTA VI 1.0.2.1 | the mod does not support this version |
 | `stopped: hook refused (already_registered)` | another mod uses the same place in the game | remove other mods one by one to find it |
 | `stopped: ...` with another reason | something in the game looks different, often because of another mod | try it without other mods |
+| `hook at image+0x58a5df0 refused` and `using the second` | another mod uses the first place for the ammo limits, this mod takes its second one | nothing, the limits still work |
 | `still waiting for ...` | the game's data did not arrive after about two minutes | try it without other mods |
 | `vi-ammo-capacity.asi is installed too` | both mods set ammo limits | keep only one of them |
 | `carry limit left alone` or `taken back` | the limit of this ammo stays as it is, probably because of another mod | remove the other ammo mod |
@@ -256,41 +257,29 @@ Run `build.cmd` with Visual Studio 2022 (C++ x64 tools). The result is in `build
 
 ## Changelog
 
-### 1.4.0-beta.2
+### 1.4.0
 
-Pre-release for testing.
-
-**Fixed**
-
-- **Ammo is no longer cut down to the game's own limits when a save is loaded beside some other mods.** Leonida Outfitters uses the same place in the game as this mod, so the higher carry limits came too late. This mod now has a second place for that. Reported by [mbilala13](https://github.com/mbilala13) ([issue 4](https://github.com/Solilord/special-weapons-buyable/issues/4)). 1.3.0 has the same problem
-- The raised limits now stay in place when another mod, such as Parq or ViceGarage, replaces the game's item list while a save is loaded
-
-Ammo that was already cut down and saved does not come back. Load an older save or buy it again.
-
-**Also**
-
-- `vise.log` now says when the second place is used, and how long the mod took to set itself up
-
-### 1.4.0-beta.1
-
-Pre-release for testing.
-
-**Carry more ammo.** You can now raise the ammo limits of the game's own weapons. Suggested by [mbilala13](https://github.com/mbilala13) ([issue 4](https://github.com/Solilord/special-weapons-buyable/issues/4)).
+**Carry more ammo.** You can now raise the ammo limits of the game's own weapons, up to 9999 each. Suggested and tested by [mbilala13](https://github.com/mbilala13) ([issue 4](https://github.com/Solilord/special-weapons-buyable/issues/4)).
 
 **New**
 
-- New section `[max_ammo]` in the settings: most ammo you can carry for pistols, revolvers, SMGs, shotguns, assault, marksman, sniper and small game rifles, machine guns, grenade launcher, RPG, grenades and sticky bombs, up to 9999 each
+- New section `[max_ammo]` in the settings: most ammo you can carry for pistols, revolvers, SMGs, shotguns, assault, marksman, sniper and small game rifles, machine guns, grenade launcher, RPG, grenades and sticky bombs
 - **Off by default.** For weapons that this mod does not sell, nothing changes until you set `enabled=1`. The values in the file are the game's own
 - Do not use it together with [vi-ammo-capacity](https://github.com/Nereziel/vi-ammo-capacity). Both mods set ammo limits, use only one of them
 
 **Fixed**
 
 - **Melee weapons no longer vanish from the weapon wheel at a car.** With several melee weapons, closing the wheel next to a car put all but one into the trunk. They now stay with you. To put one away, use the weapon locker
+- **Ammo is no longer cut down to the game's own limits when a save is loaded beside some other mods**, for example Leonida Outfitters or Parq. Ammo that was already cut down and saved does not come back: load an older save or buy it again
+- **Much shorter stutter when the mod sets itself up**, about 0.2 instead of 1.5 seconds in a test. The game takes about that much longer to start instead
 
 **Also**
 
 - `ammo_max` of this mod's weapons now goes up to 9999 instead of 999
+- Rubber Pistol Ammo also works in the **Girardi ES18**. It always did, but the list of weapons did not say so. Found by mbilala13
 - `vise.log` now says more clearly why the mod is off or something is missing, and what to do: VISE too old, another mod at the same place in the game, `vi-ammo-capacity` installed too, `.ini` missing or a value out of range
+
+An old `.ini` still works. To raise the limits of the game's own weapons, take the new file and enter your own values again.
 
 ### 1.3.0
 

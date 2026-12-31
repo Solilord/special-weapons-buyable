@@ -46,7 +46,7 @@
 
 namespace {
 // Releases have a number only. Test builds keep the last release's number and count up: "1.1.0 build 1".
-constexpr const char* kVersion = "1.4.0-beta.2";
+constexpr const char* kVersion = "1.4.0";
 
 constexpr uint32_t kPistol = 0xA0F6D6A7, kPistolRoot = 0xB4728725, kW10 = 0x241C85A2, kW10Root = 0xD01BFE8C;
 constexpr uint32_t kTemplate = 0x64356159 /* ammo_revolver */, kCostFree = 0x3B79583B, kCostShop = 0xC96FEC6B, kCash = 0x7C407083;
@@ -260,6 +260,7 @@ EntryFn entryOriginal = nullptr;
 InUseFn inUseOriginal = nullptr;
 GetFn getItem = nullptr;
 std::atomic<bool> showOwned{false};
+std::atomic<bool> live{false};  // the hooks are in from the start, but change nothing before install() is through
 std::atomic<uint32_t> asked{0}, entries{0};
 
 uint32_t rootDetour(uint32_t key) {
@@ -331,7 +332,7 @@ void settleDetour(void* loader, const uintptr_t* loaded, uintptr_t old) {
 using AmmoOfFn = uint32_t (*)(uint32_t);
 AmmoOfFn ammoOfOriginal = nullptr;
 uint32_t ammoOfDetour(uint32_t key) {
-    for (const Weapon& w : weapons) if (w.fires && w.key == key && w.on) return w.ammo;
+    if (live.load(std::memory_order_relaxed)) for (const Weapon& w : weapons) if (w.fires && w.key == key && w.on) return w.ammo;
     return ammoOfOriginal(key);
 }
 
@@ -392,7 +393,7 @@ NativeFn isToolOriginal = nullptr;
 void isToolDetour(NativeFrame* f) {
     const uint32_t key = static_cast<uint32_t>(f->args[0]);
     isToolOriginal(f);
-    for (const Weapon& w : weapons) if (w.key == key && w.on && w.category) f->ret[0] = 0;
+    if (live.load(std::memory_order_relaxed)) for (const Weapon& w : weapons) if (w.key == key && w.on && w.category) f->ret[0] = 0;
 }
 
 // The ammo display shows nothing for a weapon carried in the melee slot, where makeStowable() puts the can. It asks for the
@@ -403,7 +404,7 @@ void groupDetour(NativeFrame* f) {
     const uint32_t key = static_cast<uint32_t>(f->args[0]);
     groupOriginal(f);
     displayAsked = 0;
-    for (const Weapon& w : weapons) if (w.key == key && w.on && w.category) displayAsked = GetTickCount64();
+    if (live.load(std::memory_order_relaxed)) for (const Weapon& w : weapons) if (w.key == key && w.on && w.category) displayAsked = GetTickCount64();
 }
 void carriedInDetour(NativeFrame* f) {
     carriedInOriginal(f);
@@ -488,6 +489,7 @@ constexpr const char* kStopHint = "another mod or another game version may be th
 void refuse(const char* why, const char* hint = kStopHint) {
     for (Weapon& w : weapons) w.sell = false;
     showOwned = false;
+    live = false;
     unhook(ownedHooks[2]);
     unhook(ownedHooks[1]);
     unhook(ownedHooks[0]);
@@ -538,11 +540,12 @@ double msSince(LARGE_INTEGER t) {
     QueryPerformanceFrequency(&f);
     return static_cast<double>(now.QuadPart - t.QuadPart) * 1000.0 / static_cast<double>(f.QuadPart);
 }
+bool selfTested = false;
 bool install() {
     uint32_t p = 0, t = 0, f = 0;
     if (!root(kPistol, p) || !root(kW10, t) || !p) return false;  // weapon data not there yet
     if (p != kPistolRoot || t != kW10Root) { refuse("root native answers differently for the reference weapons"); return false; }
-    if (!rootHook.on) {
+    if (!selfTested) {
         const vise_status_t s = place(rootHook);
         if (s == VISE_ERR_UNAVAILABLE) return false;
         if (s != VISE_OK) { refuseHook(s); return false; }
@@ -560,6 +563,7 @@ bool install() {
             if (!ok || !root(w.key, f) || f != w.root) { refuse("self test failed"); return false; }
         }
         asked = 0;
+        selfTested = true;
     }
     if (!ammoOfTried) {  // without it the homing launcher is sold with RPG rockets
         const vise_status_t s = place(ammoOfHook);
@@ -609,6 +613,7 @@ bool install() {
         if (s != VISE_OK) { refuseHook(s); return false; }
     }
     showOwned = true;
+    live = true;
     log(VISE_LOG_INFO, "%s", "hooks ready, self test passed");
     return true;
 }
@@ -1373,6 +1378,27 @@ void watchLoader() {
         if (const vise_status_t f = place(fitsHook); f != VISE_OK) log(VISE_LOG_WARN, "melee weapons above the game's own limit may be lost when a save is loaded (%s)", vise_status_name(f));
 }
 
+// VISE stops all of the game's threads for each hook, about 0.1 s every time. In the game that is one long pause, at the
+// start nobody notices. What does not work here is tried again by install(), which also says so in the log.
+void placeEarly() {
+    if (!base) return;
+    LARGE_INTEGER t{};
+    QueryPerformanceCounter(&t);
+    int n = 0;
+    const auto put = [&](Hook& h) { const bool ok = place(h) == VISE_OK; n += ok; return ok; };
+    put(rootHook);
+    put(ammoOfHook);
+    bool can = false;
+    for (const Weapon& w : weapons) can = can || (w.on && w.category);
+    if (can) {
+        put(toolHook);
+        if (put(displayHooks[0])) put(displayHooks[1]);
+    }
+    if (meleeMax > 1 && put(lockerHooks[0]) && put(lockerHooks[1])) put(carHook);
+    for (Hook& h : ownedHooks) if (!put(h)) break;
+    log(VISE_LOG_INFO, "%d hooks set at the start in %.0f ms", n, msSince(t));
+}
+
 // Otherwise the log would stay silent while nothing appears in the shop. Once, after about two minutes in the game.
 bool allAmmo = false, alone = false;  // [max_ammo] is on; nothing to sell beside it
 int waited = 0;
@@ -1591,6 +1617,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
         else if (w.on) log(VISE_LOG_INFO, "%s: $%u, ammo %u for $%u, carry limit %u", w.name, w.price, w.pack, w.ammoPrice, w.maxAmmo);
         else log(VISE_LOG_INFO, "%s: switched off in the .ini", w.name);
     watchLoader();
+    placeEarly();
     return host->register_tick(host->ctx, tick, nullptr, &tickHandle);
 }
 VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host) {
