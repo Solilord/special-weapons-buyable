@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.1
+
+**Adrenaline in the stores.** You can now buy it next to Zombix. Suggested and tested by [mbilala13](https://github.com/mbilala13) ([issue 5](https://github.com/Solilord/special-weapons-buyable/issues/5)).
+
+**New**
+
+- **Adrenaline in convenience stores, gas stations and liquor stores**, next to Zombix, for $8. That is the price the game itself has for it. You can carry 3, as in the game
+- **Off by default.** Nothing changes until you set `enabled=1` in the new section `[adrenaline]` and restart the game. There you can also change the price
+
+An old `.ini` still works. To switch Adrenaline on, add the section `[adrenaline]` to it or take the new file.
+
 ## 1.4.0
 
 **Carry more ammo.** You can now raise the ammo limits of the game's own weapons, up to 9999 each. Suggested and tested by [mbilala13](https://github.com/mbilala13) ([issue 4](https://github.com/Solilord/special-weapons-buyable/issues/4)).

@@ -33,6 +33,8 @@ constexpr u32 PA = 0x743D4F54, RUB = 0xC2A7045A, RIFLE = 0x30240037, SHELL = 0x3
 struct Soft { u32 ammo, normal, pack, price; int max; const char* section; }; constexpr Soft softs[] = {{RUB, PA, 50, 36, 100, "rubber_pistol_ammo"}, {RIFLE, 0x0D05319F, 30, 32, 300, "rubber_rifle_ammo"}, {SHELL, 0x90083D3B, 10, 22, 100, "soft_shotgun_ammo"}, {SNIPE, 0x4C98087B, 20, 45, 80, "soft_sniper_ammo"}};
 static bool isSoft(u32 a) { for (auto& s : softs) if (s.ammo == a) return true; return false; }
 static bool isNormal(u32 a) { for (auto& s : softs) if (s.normal == a) return true; return false; }
+// Convenience stores: a menu of their own. The game has a price for adrenaline, but no line for it; Zombix is on the page.
+constexpr u32 STORE = 0x926C187C, NC = 0x324D1FFB, ZO = 0x2D06662E, AD = 0x11B52F05, SMOKES = 0x3C9C3511;
 static u32 language = 0x742DDC13;  // en-us, also after the test for languages
 static u32 inHand, pistolLoad, pistolSoon; static int32_t rubber, pistolRounds; static int pistolSets;
 struct H { u64 ptr; u16 n, cap; u32 rest; };
@@ -127,8 +129,8 @@ static u8* defOf(u32 k) { u8* db = *reinterpret_cast<u8**>(G + 0xABB75A0); H& h 
 static std::vector<u32> canSlots() { u8* d = defOf(0xA2FB1CAE); H& h = *reinterpret_cast<H*>(*reinterpret_cast<u8**>(d) + 0x28); u32* p = reinterpret_cast<u32*>(h.ptr); return {p, p + h.n}; }
 static bool slotIgnored = false; static size_t slotsEarly = 0;
 static int limit(u32 k) { int n; Lim* l = limits(k, n); for (int i = 0; i < n; i++) if (l[i].slot == 0xB0117842) return static_cast<int>(l[i].max); return -1; }
-static u8 *pistolNode, *ammoNode, *lockerNode, *thrownNode, *launchNode, *launchAmmoNode, *lockerLaunch, *meleeNode, *lockerMelee, *gearNode;
-static u8* node(u32 key, std::vector<Menu> rows) { u8* n = arr<u8>(0x40); Menu* m = arr<Menu>(rows.size()); std::copy(rows.begin(), rows.end(), m); const u16 c = static_cast<u16>(rows.size()); *reinterpret_cast<u32*>(n) = key; *reinterpret_cast<H*>(n + 0x28) = {reinterpret_cast<u64>(m), c, c, 0}; return n; } static H *source, *lockerSource;
+static u8 *pistolNode, *ammoNode, *lockerNode, *thrownNode, *launchNode, *launchAmmoNode, *lockerLaunch, *meleeNode, *lockerMelee, *gearNode, *storeNode;
+static u8* node(u32 key, std::vector<Menu> rows) { u8* n = arr<u8>(0x40); Menu* m = arr<Menu>(rows.size()); std::copy(rows.begin(), rows.end(), m); const u16 c = static_cast<u16>(rows.size()); *reinterpret_cast<u32*>(n) = key; *reinterpret_cast<H*>(n + 0x28) = {reinterpret_cast<u64>(m), c, c, 0}; return n; } static H *source, *lockerSource, *storeSource;
 static std::vector<Menu> page(u8* node) { H& h = *reinterpret_cast<H*>(node + 0x28); Menu* m = reinterpret_cast<Menu*>(h.ptr); return {m, m + h.n}; }
 static const Menu* onPage(u8* node, u32 k) { static std::vector<Menu> p; p = page(node); const Menu* f = nullptr; for (auto& m : p) if (m.key == k) { C(!f); f = &m; } return f; }
 static u32 sourceNode(u32 k, const H* from = source) { Src* s = reinterpret_cast<Src*>(from->ptr); u32 r = 0; for (int i = 0; i < from->n; i++) { C(!i || s[i - 1].key < s[i].key); if (s[i].key == k) r = s[i].node; } return r; }
@@ -147,19 +149,22 @@ static void menuDb() {
     u64* kids = arr<u64>(7); gearNode = node(NG, {{0x7001, TAG, 0, 0, 0, 0}, {BAG, TAG, 0, 0, 0, 0}}); kids[6] = reinterpret_cast<u64>(gearNode); meleeNode = node(NM, {{0x6B992EEE, TAG, 0, 0x782D43DB, 0, 0x7F727EC5}, {ST, TAG, 0, 0, 0, 0}}); kids[5] = reinterpret_cast<u64>(meleeNode); launchNode = node(NL, {{RP, TAG, 0, 0x782D43DB, 0, 0xB840E53D}}); launchAmmoNode = node(NLA, {{RA, TAG, 0, 0, 0, 0}, {HA, TAG, 0, 0, 0, 0}}); kids[3] = reinterpret_cast<u64>(launchNode); kids[4] = reinterpret_cast<u64>(launchAmmoNode); kids[2] = reinterpret_cast<u64>(thrownNode); kids[0] = reinterpret_cast<u64>(ammoNode); kids[1] = reinterpret_cast<u64>(pistolNode);
     *reinterpret_cast<u32*>(top) = 7; *reinterpret_cast<H*>(top + 0x18) = {reinterpret_cast<u64>(kids), 7, 7, 0};
     u64* roots = arr<u64>(1); roots[0] = reinterpret_cast<u64>(top);
-    u8* rec = arr<u8>(2 * 0x28); *reinterpret_cast<u32*>(rec) = SET; *reinterpret_cast<H*>(rec + 8) = {reinterpret_cast<u64>(roots), 1, 1, 0};
+    u8* rec = arr<u8>(3 * 0x28); *reinterpret_cast<u32*>(rec) = SET; *reinterpret_cast<H*>(rec + 8) = {reinterpret_cast<u64>(roots), 1, 1, 0};
     // The weapon locker: the game lists the Coil Shocker there itself, without a parts page, but not the Flare Gun.
     Menu* k = arr<Menu>(9); std::copy(g, g + 8, k); k[8] = {CO, TAG, 0, 0, 0, 0};
     lockerNode = arr<u8>(0x40); *reinterpret_cast<u32*>(lockerNode) = NP; *reinterpret_cast<H*>(lockerNode + 0x28) = {reinterpret_cast<u64>(k), 9, 9, 0};
     u64* lroots = arr<u64>(3); lockerMelee = node(NLM, {{ST, TAG, 0, 0, 0, 0}, {melee[0].key, TAG, 0, 0, 0, 0}, {melee[1].key, TAG, 0, 0, 0, 0}}); lroots[2] = reinterpret_cast<u64>(lockerMelee); lockerLaunch = node(NL, {{RP, TAG, 0, 0x782D43DB, 0, 0xB840E53D}}); lroots[1] = reinterpret_cast<u64>(lockerLaunch); lroots[0] = reinterpret_cast<u64>(lockerNode);
     *reinterpret_cast<u32*>(rec + 0x28) = LOCK; *reinterpret_cast<H*>(rec + 0x30) = {reinterpret_cast<u64>(lroots), 3, 3, 0};
-    *reinterpret_cast<H*>(db + 0x10) = {reinterpret_cast<u64>(rec), 2, 2, 0};
+    u64* croots = arr<u64>(1); storeNode = node(NC, {{ZO, TAG, 0, 0, 0, 0}, {0xDBECA8C0, TAG, 0, 0, 0, 0}, {SMOKES, TAG, 0, 0, 0, 0}}); croots[0] = reinterpret_cast<u64>(storeNode);
+    *reinterpret_cast<u32*>(rec + 0x50) = STORE; *reinterpret_cast<H*>(rec + 0x58) = {reinterpret_cast<u64>(croots), 1, 1, 0};
+    *reinterpret_cast<H*>(db + 0x10) = {reinterpret_cast<u64>(rec), 3, 3, 0};
     std::vector<Src> s; for (u32 p : pistols) s.push_back({p, NP}); s.push_back({RV, NA}); s.push_back({GR, NT}); s.push_back({BO, NT}); s.push_back({RP, NL}); s.push_back({RA, NLA}); s.push_back({HA, NLA}); s.push_back({ST, NM}); s.push_back({BAG, NG}); for (u32 i = 0; s.size() < 91; i++) s.push_back({0x20000000 + i * 0x1010101, 0x55});
     std::sort(s.begin(), s.end(), [](Src x, Src y) { return x.key < y.key; });
-    Src* sp = arr<Src>(91); std::copy(s.begin(), s.end(), sp); u8* set = arr<u8>(2 * 0x18); *reinterpret_cast<u32*>(set) = SET; source = reinterpret_cast<H*>(set + 8); *source = {reinterpret_cast<u64>(sp), 91, 91, 0};
+    Src* sp = arr<Src>(91); std::copy(s.begin(), s.end(), sp); u8* set = arr<u8>(3 * 0x18); *reinterpret_cast<u32*>(set) = SET; source = reinterpret_cast<H*>(set + 8); *source = {reinterpret_cast<u64>(sp), 91, 91, 0};
     std::vector<Src> ls; for (u32 p : pistols) ls.push_back({p, NP}); ls.push_back({CO, NP}); ls.push_back({RP, NL}); ls.push_back({ST, NLM}); ls.push_back({melee[0].key, NLM}); ls.push_back({melee[1].key, NLM}); std::sort(ls.begin(), ls.end(), [](Src x, Src y) { return x.key < y.key; });
     Src* lp = arr<Src>(13); std::copy(ls.begin(), ls.end(), lp); *reinterpret_cast<u32*>(set + 0x18) = LOCK; lockerSource = reinterpret_cast<H*>(set + 0x20); *lockerSource = {reinterpret_cast<u64>(lp), 13, 13, 0};
-    *reinterpret_cast<H*>(db + 0x20) = {reinterpret_cast<u64>(set), 2, 2, 0}; at<u64>(0xABB8E50) = reinterpret_cast<u64>(db);
+    Src* cs = arr<Src>(3); cs[0] = {ZO, NC}; cs[1] = {SMOKES, NC}; cs[2] = {0xDBECA8C0, NC}; *reinterpret_cast<u32*>(set + 0x30) = STORE; storeSource = reinterpret_cast<H*>(set + 0x38); *storeSource = {reinterpret_cast<u64>(cs), 3, 3, 0};
+    *reinterpret_cast<H*>(db + 0x20) = {reinterpret_cast<u64>(set), 3, 3, 0}; at<u64>(0xABB8E50) = reinterpret_cast<u64>(db);
 }
 static u8 gFits(u8*, u8*, void*, u8); static int meleeCount; static bool toolRefused;
 // The game puts a loaded database in place; what it reads right then is what a save is cut down to.
@@ -200,7 +205,7 @@ static void world() {
     u8* a = static_cast<u8*>(commit(0x4D9C140, 64)); const u8 ah[] = {0x48, 0x89, 0xC8, 0x48, 0x89, 0xD1, 0x48, 0x89, 0xC2, 0xE9, 0, 0, 0, 0, 0x48, 0x87, 0xCA, 0x48, 0xB8}; memcpy(a, ah, sizeof(ah));
     const u64 ga = reinterpret_cast<u64>(&gameAlloc); memcpy(a + sizeof(ah), &ga, 8); a[sizeof(ah) + 8] = 0xFF; a[sizeof(ah) + 9] = 0xE0;
 
-    std::vector<Cost> c = {mk(RV, 50, 32, true), mk(FA, 1, 50, false), mk(FL, 1, 375, false), mk(MA, 1, 75, true), mk(FBA, 1, 30, true), mk(GR, 1, 140, true), mk(MO, 1, 75, false), mk(FB, 1, 150, false), mk(HO_, 1, 25, false), mk(HR, 1, 25, false), mk(HA, 5, 25, false), mk(SP, 1, 150, false), mk(SR, 1, 150, false), mk(SA, 5, 15, false), mk(RA, 1, 200, false), mk(PI, 1, 300, false), mk(RUB, 50, 36, false), mk(RIFLE, 30, 32, false), mk(SHELL, 10, 22, false), mk(SNIPE, 20, 45, true), mk(PA, 50, 24, true), mk(0x90000000, 1, 5, false)};
+    std::vector<Cost> c = {mk(RV, 50, 32, true), mk(FA, 1, 50, false), mk(FL, 1, 375, false), mk(MA, 1, 75, true), mk(FBA, 1, 30, true), mk(GR, 1, 140, true), mk(MO, 1, 75, false), mk(FB, 1, 150, false), mk(HO_, 1, 25, false), mk(HR, 1, 25, false), mk(HA, 5, 25, false), mk(SP, 1, 150, false), mk(SR, 1, 150, false), mk(SA, 5, 15, false), mk(RA, 1, 200, false), mk(PI, 1, 300, false), mk(RUB, 50, 36, false), mk(RIFLE, 30, 32, false), mk(SHELL, 10, 22, false), mk(SNIPE, 20, 45, true), mk(PA, 50, 24, true), mk(AD, 1, 8, false), mk(ZO, 1, 15, true), mk(0x90000000, 1, 5, false)};
     for (auto& m : melee) { c.push_back(mk(m.key, 1, m.price, false)); c.push_back(mk(m.root, 1, m.price, false)); }
     for (auto& m : toys) for (u32 k : {m.key, m.root}) if (k && m.stock) c.push_back(mk(k, 1, m.stock, false));
     std::sort(c.begin(), c.end(), [](const Cost& x, const Cost& y) { return x.key < y.key; });
@@ -212,7 +217,7 @@ static void world() {
         u8* cat = arr<u8>(0x38); u32* sl = arr<u32>(3); sl[0] = 0x1D2757A5; sl[1] = 0x2AE8F328; sl[2] = 0xB0D77466; *reinterpret_cast<u32*>(cat) = CANCAT; *reinterpret_cast<H*>(cat + 0x28) = {reinterpret_cast<u64>(sl), 3, 3, 0};
         *reinterpret_cast<u64*>(defOf(CAN)) = reinterpret_cast<u64>(cat); *reinterpret_cast<u32*>(defOf(CAN) + 0xC) = CANCAT;
     }
-    struct R { u32 k, p; u64 v; }; R* ur = arr<R>(64); std::vector<u32> locks{RUB, RIFLE, SHELL, SNIPE, FUEL, FL, FA, CO, CA, PI, RV, MA, FBA, MO, FB, HO_, HR, HA, SP, SR, SA, RA, melee[0].key, melee[0].root, melee[1].key, melee[1].root, melee[2].key, melee[2].root, melee[3].key, melee[3].root}; for (auto& m : toys) { locks.push_back(m.key); if (m.root) locks.push_back(m.root); } for (u32 k : locks) { if (k == noUnlock) continue; u32 i = k & 63; while (ur[i].k) i = (i + 1) & 63; u8* b = arr<u8>(8); *b = k == PI || k == RV ? 0x0E : 0x00; ur[i] = {k, 0, reinterpret_cast<u64>(b)}; }
+    struct R { u32 k, p; u64 v; }; R* ur = arr<R>(64); std::vector<u32> locks{AD, RUB, RIFLE, SHELL, SNIPE, FUEL, FL, FA, CO, CA, PI, RV, MA, FBA, MO, FB, HO_, HR, HA, SP, SR, SA, RA, melee[0].key, melee[0].root, melee[1].key, melee[1].root, melee[2].key, melee[2].root, melee[3].key, melee[3].root}; for (auto& m : toys) { locks.push_back(m.key); if (m.root) locks.push_back(m.root); } for (u32 k : locks) { if (k == noUnlock) continue; u32 i = k & 63; while (ur[i].k) i = (i + 1) & 63; u8* b = arr<u8>(8); *b = k == PI || k == RV ? 0x0E : 0x00; ur[i] = {k, 0, reinterpret_cast<u64>(b)}; }
     u8* udb = arr<u8>(32); *reinterpret_cast<u32*>(udb) = 64; *reinterpret_cast<u32*>(udb + 4) = 6; *reinterpret_cast<u64*>(udb + 8) = reinterpret_cast<u64>(ur); at<u64>(0xA922F90) = reinterpret_cast<u64>(udb);
     menuDb();
 }
@@ -254,7 +259,7 @@ static vise_status_t VISE_CALL nat(void*, u64 h, vise_native_ctx_v1* c) {
     case 0x4023EC4D016F5443: { u32* o = reinterpret_cast<u32*>(c->args[1]); o[0] = k; o[1] = k == HOLDER ? HOLDERCAT : k == RUB || k == PA ? 0xDBB9ABD6 : isSoft(k) || isNormal(k) ? 0x83E3C493 : 0xA9BF2F76; o[2] = 5; r = 1; break; }
     case 0x6D2FBEBBFE02252C: { Cost* q = cost(k); r = q ? q->v.n : 0; break; }
     case 0x8A50F6947A775EB4: case 0x49FBF18A3B499F38: case 0xF79734D90E203BC7: { u8* b = unlockByte(k); r = b && (*b & 0x0E) == 0x0E; break; }
-    case 0xD790C2F4B1F419C5: r = sourceNode(k, static_cast<u32>(c->args[1]) == LOCK ? lockerSource : source) != 0; break;
+    case 0xD790C2F4B1F419C5: { const u32 s = static_cast<u32>(c->args[1]); r = sourceNode(k, s == LOCK ? lockerSource : s == STORE ? storeSource : source) != 0; } break;
     case 0x8BA6C1B45C849525: r = 0; break;
     case 0x5649534554585354: texts[k] = reinterpret_cast<const char*>(c->args[1]); r = 1; break;
     case 0x5649534549435354: visePrice[k] = static_cast<u32>(c->args[1]); r = 1; break;
@@ -597,6 +602,32 @@ int main(int argc, char** argv) {
         }
         world(); reinterpret_cast<Var*>(cost(SNIPE)->v.ptr)[0].pack = 21; p = load(from, to, nullptr); run(4); C(has("left out") == 1 && !sourceNode(SNIPE) && sourceNode(SHELL)); drop(p);
         world(); { Cost* q = cost(RIFLE); *q = mk(RIFLE, 30, 32, true); } p = load(from, to, nullptr); run(4); C(has("left out") == 1 && !sourceNode(RIFLE) && sourceNode(SNIPE)); drop(p); puts("ok rubber rounds");
+    }
+    {   // adrenaline in convenience stores: only when it is switched on, right behind Zombix
+        const auto amount = [](u32 k) { Cost* q = cost(k); C(q && q->v.n == 1); Var* v = reinterpret_cast<Var*>(q->v.ptr); C(v->id == SHOP && v->pack == 1 && v->cur.n == 1); return reinterpret_cast<Cur*>(v->cur.ptr)->amount; };
+        const auto sold = [&](u32 price) {
+            const auto s = page(storeNode); C(s.size() == 4 && s[0].key == ZO && s[1].key == AD && s[2].key == 0xDBECA8C0 && s[3].key == SMOKES && s[1].tag == TAG && !s[1].flags && !s[1].pres && !s[1].other && !s[1].group);
+            C(sourceNode(AD, storeSource) == NC && sourceNode(ZO, storeSource) == NC && storeSource->n == 4 && *unlockByte(AD) == 0x0E && amount(AD) == price && !sourceNode(AD) && !sourceNode(AD, lockerSource) && cost(ZO)->v.n == 2);
+        };
+        const auto notSold = [&] { C(page(storeNode).size() == 3 && storeSource->n == 3 && !*unlockByte(AD) && amount(AD) == 8); };
+        const std::string shipped = [] { std::string t; FILE* f = nullptr; C(!fopen_s(&f, "config/special-weapons-buyable.ini", "rb") && f); char b[4096]; for (size_t n; (n = fread(b, 1, sizeof(b), f)) > 0;) t.append(b, n); fclose(f); return t; }();
+        C(shipped.find("[adrenaline]") != std::string::npos);
+        Plugin p;
+        for (const char* off : {static_cast<const char*>(nullptr), "", "[adrenaline]\r\nprice=20\r\n", "[adrenaline]\r\nenabled=0\r\nprice=20\r\n", shipped.c_str()}) {
+            world(); p = load(from, to, off); run(4); notSold(); C(has("Adrenaline in convenience stores: off") == 1 && has("left out") == 0 && has("stopped") == 0); checkGun(FL); drop(p);
+        }
+        world(); p = load(from, to, "[adrenaline]\r\nenabled=1\r\n"); run(4); sold(8); C(has("Adrenaline in convenience stores: on, $8") == 1 && has("convenience stores: page 3 -> 4 entries, listed=1") == 1 && has("left out") == 0 && has("stopped") == 0); checkGun(FL); checkThrown(MO, MA, 75, 5);
+        const size_t lines = L.size(); run(20); C(L.size() == lines); sold(8);
+        menuDb(); run(3); sold(8); C(onPage(pistolNode, FL)); drop(p);  // the game loads its menus again
+        world(); p = load(from, to, "[adrenaline]\r\nenabled=1\r\nprice=25\r\n"); run(4); sold(25); drop(p);
+        world(); p = load(from, to, "[adrenaline]\r\nenabled=1\r\nprice=0\r\n"); run(4); sold(8); C(has("[adrenaline] price=0 ignored") == 1); drop(p);
+        // anything unexpected costs only the adrenaline
+        world(); *reinterpret_cast<u32*>(storeNode) = 1; p = load(from, to, "[adrenaline]\r\nenabled=1\r\n"); run(4); C(has("Adrenaline left out") == 1 && has("stopped") == 0 && page(storeNode).size() == 3 && storeSource->n == 3); checkGun(FL); drop(p);
+        world(); reinterpret_cast<Cur*>(reinterpret_cast<Var*>(cost(AD)->v.ptr)->cur.ptr)->amount = 9; p = load(from, to, "[adrenaline]\r\nenabled=1\r\nprice=25\r\n"); run(4); C(has("Adrenaline left out") == 1 && has("stopped") == 0 && amount(AD) == 9 && page(storeNode).size() == 3); checkGun(FL); drop(p);
+        noUnlock = AD; world(); p = load(from, to, "[adrenaline]\r\nenabled=1\r\n"); run(4); C(has("Adrenaline left out") == 1 && has("stopped") == 0 && page(storeNode).size() == 3); checkGun(FL); drop(p); noUnlock = 0;
+        // every weapon off: the adrenaline alone still works
+        std::string alone = "[adrenaline]\r\nenabled=1\r\n"; for (const char* n : {"coil_shocker", "flare_gun", "molotov", "flash_grenade", "homing_launcher", "speargun", "baseball_bat", "aluminum_bat", "machete", "pool_cue", "driver", "iron", "wedge", "putter", "mini_putter", "tennis_racket", "gas_can", "wheee_disc", "basketball", "football", "mini_football", "volleyball", "rubber_pistol_ammo", "rubber_rifle_ammo", "soft_shotgun_ammo", "soft_sniper_ammo"}) alone += std::string("[") + n + "]\r\nenabled=0\r\n";
+        world(); p = load(from, to, alone.c_str()); run(10); sold(8); C(has("stopped") == 0 && has("only the adrenaline stays") == 1); untouched(FL, FA); drop(p); puts("ok adrenaline");
     }
     {   // own names follow the language of the game
         const u32 drv = toys[0].key, mini = toys[4].key, langs[] = {0x64CB58DA, 0xAA176149, 0x16E0B732, 0xC15B10C4, 0xA39448F0, 0xBCC4F740, 0x0FFE1DB5, 0xCF079985, 0x1A5A82DA, 0xB45136C5, 0x05EB1317, 0x8CC421EB};

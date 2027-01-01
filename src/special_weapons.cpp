@@ -27,6 +27,8 @@
 //           ones stay unequipped beside binoculars. The gas can has fuel, which is ammo without a price in the game, and
 //           a new weapon comes with some. The game calls every golf club the same, so they get names. The gas can, the
 //           disc and the balls are on the shop's gear page; the locker has no page for those.
+// - adrenaline: no weapon and off unless the .ini switches it on. Convenience stores have a menu of their own, and the game has
+//           a price for adrenaline, just no line for it there. It gets one right behind Zombix, and none of the hooks.
 // Only game memory is changed, never a save or a game file. The game itself saves what the player owns and which items
 // are unlocked, so an unlock stays in a save made afterwards.
 //
@@ -34,6 +36,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <intrin.h>
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -46,11 +49,12 @@
 
 namespace {
 // Releases have a number only. Test builds keep the last release's number and count up: "1.1.0 build 1".
-constexpr const char* kVersion = "1.4.0";
+constexpr const char* kVersion = "1.4.1";
 
 constexpr uint32_t kPistol = 0xA0F6D6A7, kPistolRoot = 0xB4728725, kW10 = 0x241C85A2, kW10Root = 0xD01BFE8C;
 constexpr uint32_t kTemplate = 0x64356159 /* ammo_revolver */, kCostFree = 0x3B79583B, kCostShop = 0xC96FEC6B, kCash = 0x7C407083;
 constexpr uint32_t kGunSet = 0x15812A9B, kLockerSet = 0xE7D23526, kAmmoNode = 0x2F9051DA, kPistolNode = 0xF9E83DE3, kThrownNode = 0x57A3A0FA, kLauncherNode = 0xCDF8ECAA, kLauncherAmmoNode = 0x2BA14635, kMeleeNode = 0x44A9EE34, kLockerMeleeNode = 0x127D5DA2, kGearNode = 0x2C411649, kItemTag = 0xD3B360C4;
+constexpr uint32_t kStoreSet = 0x926C187C, kPocketNode = 0x324D1FFB, kZombix = 0x2D06662E;  // convenience stores: consumable_pocket_pills_001 and its page
 constexpr uint32_t kPistolAmmo = 0x743D4F54, kRifleAmmo = 0x0D05319F, kShotgunAmmo = 0x90083D3B, kSniperAmmo = 0x4C98087B;
 constexpr int kLoadTries = 8;
 constexpr uint32_t kGrenade = 0x2144350E;  // ammo_thrown_grenade, on the thrown page from the start
@@ -184,6 +188,8 @@ AmmoLimit ammoLimits[] = {
     {"RPG Rockets", "rpg", 0x96A68870, 5},                {"Grenades", "grenade", 0x2144350E, 5},
     {"Sticky Bombs", "sticky_bomb", 0xF84B15C2, 5},
 };
+// Not in weapons[]: it is no weapon and belongs to another shop. The game's own price is $8, the most to carry stays at 3.
+Weapon adrenaline{.name = "Adrenaline", .section = "adrenaline", .key = 0x11B52F05, .stockPrice = 8, .price = 8, .on = false};
 constexpr uint32_t kMostAmmo = 9999;
 constexpr uint32_t kWeapons = sizeof(weapons) / sizeof(weapons[0]);
 // For the hooks; thrown weapons and those with a root of their own need none.
@@ -196,7 +202,7 @@ const vise_host_api_v1* api = nullptr;
 vise_handle_t tickHandle{};
 uintptr_t base = 0;
 bool stopped = false, hooksReady = false, waitLogged = false, askedLogged = false, entryLogged = false;
-uintptr_t menuDone = 0, lockerDone = 0;
+uintptr_t menuDone = 0, lockerDone = 0, storeDone = 0;
 double ownWait = 0, workWait = 0;
 uint32_t meleeMax = 5;  // melee weapons to carry, 1 as in the game
 bool meleeLogged = false, keptLogged = false, stayedLogged = false;
@@ -1119,6 +1125,33 @@ void addToLocker() {
     }
 }
 
+// Adrenaline for the convenience stores. Asked for once a second like the weapons, so it comes back when the game loads
+// its databases again. A surprise only leaves the adrenaline out.
+void addToStores() {
+    Weapon& w = adrenaline;
+    if (!w.on || setCosts(w, w.key, w.weaponCostDb) != 1) return;
+    const int free = unlock(w.key);
+    if (free < 0) return leaveOut(w, "the game has no unlock record for it");
+    uintptr_t db = 0, field = 0;
+    Header menus{}, src{};
+    if (!free || !rd(base + kMenuDb, db) || !db || db == storeDone) return;
+    if (!openMenus(db, kStoreSet, menus, field, src)) {
+        if (openMenus(db, kGunSet, menus, field, src)) leaveOut(w, "the convenience stores' menu looks different");
+        return;  // otherwise not loaded yet
+    }
+    Shelf f{kPocketNode, kZombix, "convenience stores"};
+    openShelf(kStoreSet, menus, src, f);
+    if (f.at < 0) return leaveOut(w, "the convenience stores' page looks different");
+    if (!addSource(db, field, w.key, f.node)) return;  // skips what is there
+    const int before = f.n;
+    addRow(f.page, f.n, w.key, f.at, true);
+    if (f.n != before) std::rotate(f.page.rows + f.at + 1, f.page.rows + before, f.page.rows + f.n);  // next to Zombix, not at the end
+    if (!savePage(db, f.page, f.n)) return;
+    storeDone = db;
+    const bool there = listed(kStoreSet, w.key, f.node);
+    log(there ? VISE_LOG_INFO : VISE_LOG_WARN, "%s: page %u -> %d entries, listed=%d", f.name, f.page.list.count, f.n, there ? 1 : 0);
+}
+
 // Own texts in the languages of the game, which names them by hash: de, fr, it, es, pt, pl, ru, zh-hant, zh-hans, ko, ja.
 // Any other language gets English.
 constexpr uint32_t kLanguages[] = {0x64CB58DA, 0xAA176149, 0x16E0B732, 0xC15B10C4, 0xBCC4F740, 0x0FFE1DB5, 0xCF079985, 0x1A5A82DA, 0xB45136C5, 0x05EB1317, 0x8CC421EB};
@@ -1420,6 +1453,8 @@ void work() {
     }
     readLanguage();
     for (AmmoLimit& a : ammoLimits) raiseLimit(a);  // needs none of the shop's hooks
+    addToStores();  // neither does this
+    if (stopped) return;
     // Hooks first: without them the shop would only show the weapons as sold out.
     LARGE_INTEGER t{};
     QueryPerformanceCounter(&t);
@@ -1436,9 +1471,9 @@ void work() {
         if (stopped) return;
         any = any || w.on;
     }
-    if (!any && !allAmmo) return refuse("no weapon left to sell", "all are switched off in the .ini or were left out");
+    if (!any && !allAmmo && !adrenaline.on) return refuse("no weapon left to sell", "all are switched off in the .ini or were left out");
     if (!any) {
-        if (!alone) log(VISE_LOG_INFO, "%s", "no weapon left to sell, only the ammo limits stay active");
+        if (!alone) log(VISE_LOG_INFO, "no weapon left to sell, only %s", !adrenaline.on ? "the ammo limits stay active" : allAmmo ? "the ammo limits and the adrenaline stay active" : "the adrenaline stays active");
         alone = true;
         return;
     }
@@ -1546,6 +1581,11 @@ void readIni() {
     allAmmo = GetPrivateProfileIntA("max_ammo", "enabled", 0, path) == 1;  // off unless asked for
     if (allAmmo) for (AmmoLimit& a : ammoLimits) read("max_ammo", a.key, a.stockMax, kMostAmmo, a.maxAmmo);
     log(VISE_LOG_INFO, "ammo limits of the game's own weapons: %s", allAmmo ? "on, values from [max_ammo]" : "off (enabled=0 in [max_ammo])");
+    adrenaline.on = GetPrivateProfileIntA(adrenaline.section, "enabled", 0, path) == 1;  // off unless asked for, too
+    if (adrenaline.on) {
+        read(adrenaline.section, "price", 1, 100000, adrenaline.price);
+        log(VISE_LOG_INFO, "Adrenaline in convenience stores: on, $%u", adrenaline.price);
+    } else log(VISE_LOG_INFO, "%s", "Adrenaline in convenience stores: off (enabled=0 in [adrenaline])");
     for (Weapon& w : weapons) {
         const auto number = [&](const char* k, uint32_t lo, uint32_t hi, uint32_t& v) { read(w.section, k, lo, hi, v); };
         uint32_t on = 1;

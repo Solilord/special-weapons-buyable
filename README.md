@@ -4,7 +4,7 @@
 
 **Buy GTA VI's special weapons natively in the game's own gun shop menu, like any other weapon.** No trainer and no extra mod menu.
 
-These weapons are already in the game, but the shops do not offer them. This mod adds them to the original shop menu in offline story mode, **together with four kinds of [non-lethal ammo](#non-lethal-ammo)**. If you want, it also lets you [carry more ammo](#carry-more-ammo-new) for the game's own weapons. The game itself handles the purchase, the money and the inventory.
+These weapons are already in the game, but the shops do not offer them. This mod adds them to the original shop menu in offline story mode, **together with four kinds of [non-lethal ammo](#non-lethal-ammo)**. If you want, it also lets you [carry more ammo](#carry-more-ammo-new) for the game's own weapons and [buy Adrenaline in the stores](#adrenaline-in-the-stores-new). The game itself handles the purchase, the money and the inventory.
 
 <p align="center"><img src="docs/images/thumbnail.jpg" alt="Special weapons buyable in the gun shop, for example the Coil Shocker for $450 and the Flare Gun for $375" width="440"></p>
 
@@ -102,6 +102,20 @@ Carry limits include the magazine. All prices and limits can be changed, see [Se
 - **Switch it off or remove the mod, and the game cuts your ammo to its own limits** when a save is loaded
 - **Do not use it together with [vi-ammo-capacity](https://github.com/Nereziel/vi-ammo-capacity).** That mod by Nereziel sets ammo limits too. Use only one of the two. This mod writes a warning to `vise.log` when it finds the other one
 
+## Adrenaline in the stores (new)
+
+**Buy Adrenaline in convenience stores, gas stations and liquor stores**, right next to Zombix, for $8. You can carry 3, as in the game.
+
+> **⚠️ Off by default.** To switch it on, set `enabled=1` in the section `[adrenaline]` of `special-weapons-buyable.ini` and restart the game.
+
+If your file is older and has no such section, add this at the end:
+
+```ini
+[adrenaline]
+enabled=1
+price=8
+```
+
 ## <img src="docs/icons/features.svg" alt="" width="22"> Features
 
 - **Native purchase:** uses the game's own shop menu, with weapon picture, stats and price
@@ -111,6 +125,7 @@ Carry limits include the magazine. All prices and limits can be changed, see [Se
 - Ammo in the shop. A new Coil Shocker or Flare Gun comes with some ammo
 - Higher carry limits for the Coil Shocker and the Flare Gun that survive a full restart of the game
 - **More ammo for the game's own weapons**, off by default, see [above](#carry-more-ammo-new)
+- **Adrenaline in the stores**, off by default, see [above](#adrenaline-in-the-stores-new)
 - All weapons in the weapon locker, except the gas can, the disc and the balls: the locker has no page for those
 - **Gas Can:** comes full, is refilled at the can itself in the shop and shows how much fuel is left
 - **Melee weapons you can keep:** the game drops bats, machete, pool cue, golf clubs and tennis racket when you put them away. With this mod they stay with you. The same goes for the gas can, the disc and the balls
@@ -205,7 +220,7 @@ Open `special-weapons-buyable.ini` with a text editor and restart the game after
 | `name` | golf clubs | name in the shop, the game calls them all the same. Empty = own name in the language of the game |
 | `carry` | section `[melee]` | how many melee weapons you can carry, 1 to 10. 1 = as in the game, also in the weapon locker |
 
-The section `[max_ammo]` is for the game's own weapons and off by default, see [Carry more ammo](#carry-more-ammo-new).
+The section `[max_ammo]` is for the game's own weapons and off by default, see [Carry more ammo](#carry-more-ammo-new). The section `[adrenaline]` has `enabled` and `price` and is off by default too, see [Adrenaline in the stores](#adrenaline-in-the-stores-new).
 
 The other sections are `[coil_shocker]`, `[flare_gun]`, `[molotov]`, `[flash_grenade]`, `[homing_launcher]`, `[speargun]`, `[melee]`, `[baseball_bat]`, `[aluminum_bat]`, `[machete]`, `[pool_cue]`, `[driver]`, `[iron]`, `[wedge]`, `[putter]`, `[mini_putter]`, `[tennis_racket]`, `[gas_can]`, `[wheee_disc]`, `[basketball]`, `[football]`, `[mini_football]`, `[volleyball]`, `[rubber_pistol_ammo]`, `[rubber_rifle_ammo]`, `[soft_shotgun_ammo]` and `[soft_sniper_ammo]`. The defaults are in the file.
 
@@ -256,6 +271,17 @@ If that does not help, please use the [problem report form](https://github.com/S
 Run `build.cmd` with Visual Studio 2022 (C++ x64 tools). The result is in `build\`. `build.cmd test` also builds and runs the offline tests against a simulated game memory; they do not need the game.
 
 ## Changelog
+
+### 1.4.1
+
+**Adrenaline in the stores.** You can now buy it next to Zombix. Suggested and tested by [mbilala13](https://github.com/mbilala13) ([issue 5](https://github.com/Solilord/special-weapons-buyable/issues/5)).
+
+**New**
+
+- **Adrenaline in convenience stores, gas stations and liquor stores**, next to Zombix, for $8. That is the price the game itself has for it. You can carry 3, as in the game
+- **Off by default.** Nothing changes until you set `enabled=1` in the new section `[adrenaline]` and restart the game. There you can also change the price
+
+An old `.ini` still works. To switch Adrenaline on, add the section `[adrenaline]` to it or take the new file.
 
 ### 1.4.0
 
